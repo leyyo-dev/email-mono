@@ -33,3 +33,10 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 - [7][np] Add an Akamai (Linode) driver once Akamai offers an e-mail service. Today: none; SMTP
   ports are closed on new Linodes until support opens them, and Akamai points to third-party
   senders.
+
+## Accounts (2026-11-22)
+
+- [8][acc] Run the live tests on real accounts (`EMAIL_{DRIVER}_*` and the test recipient of each
+  README): every driver moved off its SDK (Tencent, ACS, Alibaba on `@leyyo/http-signers`) and
+  every driver on `@leyyo/cloud-*` (SES and Yandex, Azure Graph and ACS with Entra ID, Gmail with
+  domain-wide delegation and `subject`) has run only against fakes.
