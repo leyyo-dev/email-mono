@@ -24,12 +24,13 @@ import {
   type SendEmailCommandInput,
   type SESv2ClientConfig,
 } from '@aws-sdk/client-sesv2';
+import { awsCredentials } from '@leyyo/cloud-aws';
 import { EmailSesConfig, type EmailSesOptions } from './config/ses.config.ts';
 
 /**
  * The library's own options of `.native(...)`: the SDK's client config (`credentials` as a
  * provider, `logger`, `useFipsEndpoint`, ...). The region, the endpoint, the credentials of the
- * options, the attempts and the request handler are the driver's; given here, they are overridden
+ * options (`@leyyo/cloud-aws`), the attempts and the request handler are the driver's; given here, they are overridden
  * and the start warns.
  */
 export type EmailSesNative = SESv2ClientConfig;
@@ -120,10 +121,16 @@ export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOp
     this._options = library ?? {};
   }
 
+  /**
+   * Makes the client; the credentials of the options (`@leyyo/cloud-aws`) win over those of
+   * `.native(...)`.
+   * @throws {DeveloperError} `leyyo.cloud.aws.*` when the credential options don't fit together.
+   */
   protected open(): Promise<SESv2Client> {
     const options = this.resolved();
-    const { region, endpoint, accessKeyId, secretAccessKey, sessionToken } = options;
-    this.warnOwned(this._options, accessKeyId === undefined ? OWNED : [...OWNED, 'credentials']);
+    const { region, endpoint } = options;
+    const credentials = awsCredentials.sdkProviderOf(options);
+    this.warnOwned(this._options, credentials === undefined ? OWNED : [...OWNED, 'credentials']);
     const connectMs = options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
     const callMs = options.callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
     this._configurationSet = options.configurationSetName;
@@ -132,15 +139,7 @@ export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOp
         ...this._options,
         ...(region === undefined ? {} : { region }),
         ...(endpoint === undefined ? {} : { endpoint }),
-        ...(accessKeyId === undefined
-          ? {}
-          : {
-              credentials: {
-                accessKeyId,
-                secretAccessKey: secretAccessKey ?? '',
-                ...(sessionToken === undefined ? {} : { sessionToken }),
-              },
-            }),
+        ...(credentials === undefined ? {} : { credentials }),
         // A send that failed may have been delivered: sending again is the caller's choice.
         maxAttempts: 1,
         requestHandler: {

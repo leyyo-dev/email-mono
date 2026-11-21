@@ -1,4 +1,4 @@
-import { BaseError, DeveloperError, type HookSet } from '@leyyo/core';
+import { BaseError, DeveloperError, networkErrors, type HookSet } from '@leyyo/core';
 import {
   EMAIL_CALL_TIMEOUT_MS,
   EmailAuthenticationError,
@@ -23,14 +23,11 @@ import {
   HttpClientCanceledError,
   HttpClientNetworkError,
   HttpClientTimeoutError,
-  OidcAnswerError,
-  oidcClientCredentials,
-  OidcTokenRefusedError,
   type TokenProvider,
 } from '@leyyo/http';
+import { azureCredentials } from '@leyyo/cloud-azure';
 import {
   EMAIL_AZURE_GRAPH_URL,
-  EMAIL_AZURE_LOGIN_URL,
   EMAIL_AZURE_MAX_ATTACHMENT_BYTES,
   EMAIL_AZURE_SCOPE,
   EmailAzureConfig,
@@ -57,6 +54,14 @@ const TENANT = /^[A-Za-z0-9][A-Za-z0-9.-]*$/;
 /** The only headers Graph takes on a message it sends: custom ones, `X-...`. */
 const CUSTOM_HEADER = /^x-/i;
 
+/** The errors of `@azure/identity` when it gets no token, by their names. */
+const IDENTITY_ERRORS: ReadonlySet<string> = new Set([
+  'AuthenticationError',
+  'AggregateAuthenticationError',
+  'CredentialUnavailableError',
+  'AuthenticationRequiredError',
+]);
+
 /** The error codes of Graph (`error.code` of its answer) that say more than the status. */
 const CODES: Readonly<Record<string, EmailErrorClass>> = {
   // The application lacks Mail.Send, or an application access policy keeps it from the mailbox.
@@ -81,9 +86,10 @@ const CODES: Readonly<Record<string, EmailErrorClass>> = {
 /**
  * Microsoft 365 (Exchange Online) over Microsoft Graph (`POST users/{mailbox}/sendMail`), through
  * `HttpClient` of `@leyyo/http`, without the SDK, with an application token of Entra ID (the
- * client-credentials grant of `oidcClientCredentials`, scope `https://graph.microsoft.com/.default`):
+ * credentials of `@leyyo/cloud-azure`, scope `https://graph.microsoft.com/.default`):
  * `EmailAzure.configure(EMAIL_AZURE_CONFIG)` reads `EMAIL_AZURE_*`,
- * `.configure({ tenantId, clientId, clientSecret, from })` takes the options. The application
+ * `.configure({ tenantId, clientId, clientSecret, from })` or
+ * `.configure({ managedIdentityClientId, from })` takes the options. The application
  * attaches an http-client provider (`@leyyo/http-fetch`) and grants the app `Mail.Send`.
  *
  * The sender of a message is the mailbox it is sent from: the URL names `wire.from.address`, so a
@@ -113,31 +119,29 @@ export class EmailAzure extends EmailBase<HttpClient, EmailAzureOptions> {
   }
 
   /**
-   * Creates the client of Graph with the token provider of Entra ID and takes the first token
-   * within the connect limit.
-   * @throws {DeveloperError} `leyyo.email.azure.invalid-tenant`.
+   * Creates the client of Graph with the token of Entra ID (`@leyyo/cloud-azure`) and takes the
+   * first token within the connect limit.
+   * @throws {DeveloperError} `leyyo.email.azure.invalid-tenant`; `leyyo.cloud.azure.*` when the
+   * credential options don't fit together.
    */
   protected async open(): Promise<HttpClient> {
     const options = this.resolved();
-    const { tenantId, clientId, clientSecret, connectTimeoutMs, callTimeoutMs } = options;
-    if (!TENANT.test(tenantId)) {
+    const { tenantId, connectTimeoutMs, callTimeoutMs } = options;
+    if (tenantId !== undefined && !TENANT.test(tenantId)) {
       throw new DeveloperError(
         'leyyo.email.azure.invalid-tenant',
         'The tenant of an Azure e-mail connection is its id or one of its domains',
         {
           connection: this.name,
-          hint: 'The tenant is a part of the address of the token endpoint ({loginUrl}{tenantId}/oauth2/v2.0/token); it is the directory (tenant) id of the app registration, or a domain of the tenant.',
+          hint: 'The tenant is a part of the address of the token endpoint of Entra ID; it is the directory (tenant) id of the app registration, or a domain of the tenant.',
           fix: 'Give the directory (tenant) id from the overview of the app registration: EMAIL_AZURE_TENANT_ID=00000000-0000-0000-0000-000000000000.',
         },
       );
     }
-    const loginUrl = (options.loginUrl ?? EMAIL_AZURE_LOGIN_URL).replace(/\/+$/, '');
-    const token = oidcClientCredentials({
-      tokenUrl: `${loginUrl}/${tenantId}/oauth2/v2.0/token`,
-      clientId,
-      clientSecret,
-      scope: EMAIL_AZURE_SCOPE,
-    });
+    const token = azureCredentials.bearerOf(
+      azureCredentials.credentialOf(options),
+      EMAIL_AZURE_SCOPE,
+    );
     const timeoutMs = callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
     const client = new HttpClient({
       name: 'azure',
@@ -191,12 +195,18 @@ export class EmailAzure extends EmailBase<HttpClient, EmailAzureOptions> {
   }
 
   protected errorClassOf(e: unknown): EmailErrorClass | undefined {
-    // Entra ID refused the client (a wrong secret, an unknown tenant or client: AADSTS...).
-    if (e instanceof OidcTokenRefusedError) {
-      return EmailAuthenticationError;
+    // Entra ID could not be reached by @azure/identity.
+    const name = this._nameOf(e);
+    if (
+      (IDENTITY_ERRORS.has(name) || name === 'RestError') &&
+      networkErrors.codeOf(e) !== undefined
+    ) {
+      return EmailUnavailableError;
     }
-    if (e instanceof OidcAnswerError) {
-      return EmailProviderError;
+    // Entra ID refused the client (a wrong secret, an unknown tenant or client: AADSTS...), or no
+    // credential of the chain is there.
+    if (IDENTITY_ERRORS.has(name)) {
+      return EmailAuthenticationError;
     }
     // The signal of the send ran out, or the client's own limit.
     if (e instanceof HttpClientTimeoutError || e instanceof HttpClientCanceledError) {
@@ -218,6 +228,11 @@ export class EmailAzure extends EmailBase<HttpClient, EmailAzureOptions> {
       return EmailAuthenticationError;
     }
     return typeof status === 'number' ? this.classOfStatus(status) : undefined;
+  }
+
+  /** The name of an error of `@azure/identity`, `''` for anything else. */
+  private _nameOf(e: unknown): string {
+    return e instanceof Error ? e.name : '';
   }
 
   /** `error.code` of Graph's error answer, `{ error: { code, message } }`. */

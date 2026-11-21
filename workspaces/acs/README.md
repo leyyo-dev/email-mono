@@ -46,22 +46,30 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailAcs.configure(EMAIL_ACS_CONFIG); // `main`, EMAIL_ACS_*
 ```
 
-| Option                           | `EMAIL_ACS_*`                       | Default                              | What it is                                                  |
-| -------------------------------- | ----------------------------------- | ------------------------------------ | ----------------------------------------------------------- |
-| `connectionString`               | `CONNECTION_STRING`                 | none                                 | `endpoint=...;accesskey=...` of the resource (a secret)     |
-| `endpoint`                       | `ENDPOINT`                          | none                                 | `https://<resource>.communication.azure.com`, with Entra ID |
-| `tenantId`                       | `TENANT_ID`                         | none                                 | the tenant of the Entra ID application                      |
-| `clientId`                       | `CLIENT_ID`                         | none                                 | the application (client) id                                 |
-| `clientSecret`                   | `CLIENT_SECRET`                     | none                                 | a client secret of the application (a secret)               |
-| `loginUrl`                       | `LOGIN_URL`                         | `https://login.microsoftonline.com/` | the sign-in address of Entra ID (a national cloud, a test)  |
-| `apiVersion`                     | `API_VERSION`                       | `2025-09-01`                         | the version of the Email API                                |
-| `from`                           | `FROM`                              | none                                 | the sender of the messages that give none                   |
-| `userEngagementTrackingDisabled` | `USER_ENGAGEMENT_TRACKING_DISABLED` | the resource's setting               | turn open and click tracking off for the messages           |
-| `connectTimeoutMs`               | `CONNECT_TIMEOUT_MS`                | 10 s                                 | the first Entra ID token, at connect                        |
-| `callTimeoutMs`                  | `CALL_TIMEOUT_MS`                   | 1 minute                             | one send; also the request's limit; `0` for none            |
+| Option                           | `EMAIL_ACS_*`                       | Default                             | What it is                                                  |
+| -------------------------------- | ----------------------------------- | ----------------------------------- | ----------------------------------------------------------- |
+| `connectionString`               | `CONNECTION_STRING`                 | none                                | `endpoint=...;accesskey=...` of the resource (a secret)     |
+| `endpoint`                       | `ENDPOINT`                          | none                                | `https://<resource>.communication.azure.com`, with Entra ID |
+| `tenantId`                       | `TENANT_ID`                         | the default chain's                 | the tenant of the Entra ID application                      |
+| `clientId`                       | `CLIENT_ID`                         | the default chain's                 | the application (client) id                                 |
+| `clientSecret`                   | `CLIENT_SECRET`                     | none                                | a client secret of the application (a secret)               |
+| `clientCertificatePath`          | `CLIENT_CERTIFICATE_PATH`           | none                                | a PEM or PFX certificate of the application                 |
+| `clientCertificatePassword`      | `CLIENT_CERTIFICATE_PASSWORD`       | none                                | the password of the certificate (a secret)                  |
+| `federatedTokenFile`             | `FEDERATED_TOKEN_FILE`              | none                                | a workload identity token file (AKS)                        |
+| `managedIdentityClientId`        | `MANAGED_IDENTITY_CLIENT_ID`        | none                                | a user-assigned managed identity                            |
+| `authorityHost`                  | `AUTHORITY_HOST`                    | `https://login.microsoftonline.com` | the Entra ID of a national cloud                            |
+| `apiVersion`                     | `API_VERSION`                       | `2025-09-01`                        | the version of the Email API                                |
+| `from`                           | `FROM`                              | none                                | the sender of the messages that give none                   |
+| `userEngagementTrackingDisabled` | `USER_ENGAGEMENT_TRACKING_DISABLED` | the resource's setting              | turn open and click tracking off for the messages           |
+| `connectTimeoutMs`               | `CONNECT_TIMEOUT_MS`                | 10 s                                | the first Entra ID token, at connect                        |
+| `callTimeoutMs`                  | `CALL_TIMEOUT_MS`                   | 1 minute                            | one send; also the request's limit; `0` for none            |
 
-Give either `connectionString`, or `endpoint` with `tenantId`, `clientId` and `clientSecret`;
-without either the start stops (`leyyo.email.acs.missing-credentials`); a broken connection
+Give either `connectionString`, or `endpoint` with the Entra ID options of `@leyyo/cloud-azure`
+(a client secret or certificate with `tenantId` and `clientId`, a workload or managed identity;
+`DefaultAzureCredential` without a source). Without either the start stops
+(`leyyo.email.acs.missing-credentials`); a connection string with an Entra ID source stops it too
+(`leyyo.email.acs.repeated-credential`), and so do Entra ID options that don't fit together
+(`leyyo.cloud.azure.*`); a broken connection
 string stops it too (`leyyo.http.signers.invalid-connection-string`, naming what is missing).
 An endpoint with plain `http:` is refused unless it is this machine
 (`leyyo.email.acs.insecure-endpoint`). Every option but `from`,
@@ -85,9 +93,10 @@ the tracking and the limits is sealed.
   `x-ms-content-sha256`,
   `Authorization: HMAC-SHA256 SignedHeaders=x-ms-date;host;x-ms-content-sha256&Signature=...`);
   the signature equals the one of the Azure SDK's policy (a test keeps a vector made with
-  `@azure/communication-common` 2.5.0). With Entra ID, `oidcClientCredentials` of `@leyyo/http`
-  takes the token (scope `https://communication.azure.com/.default`, kept until a minute before it
-  expires), the client's `tokenProvider`.
+  `@azure/communication-common` 2.5.0). With Entra ID, `bearerOf` of `@leyyo/cloud-azure` on its
+  `credentialOf` is the client's `tokenProvider` (scope
+  `https://communication.azure.com/.default`; `@azure/identity` takes the token, kept until five
+  minutes before it expires).
 - **The client**: one `HttpClient` per connection, without correlation id, baggage or retries
   (`retry: false`, `docs/design.md`). The send's `AbortSignal` is passed on and `callTimeoutMs` is
   the client's `timeoutMs`. Plain `http:` is allowed only to this machine (`localhost`,
@@ -157,6 +166,7 @@ EMAIL_ACS_TEST_TO=<the recipient> \
 npx vitest run test/live.test.ts
 ```
 
-With Entra ID, `EMAIL_ACS_ENDPOINT`, `EMAIL_ACS_TENANT_ID`, `EMAIL_ACS_CLIENT_ID` and
-`EMAIL_ACS_CLIENT_SECRET` instead of the connection string. Run it in `workspaces/acs`. It prints
+With Entra ID, `EMAIL_ACS_ENDPOINT` and the Entra ID options (`EMAIL_ACS_TENANT_ID`,
+`EMAIL_ACS_CLIENT_ID` and `EMAIL_ACS_CLIENT_SECRET`, or none for the default chain) instead of the
+connection string. Run it in `workspaces/acs`. It prints
 neither the key nor the addresses.

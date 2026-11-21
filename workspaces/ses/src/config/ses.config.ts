@@ -1,22 +1,17 @@
-import { Config, Field, Sealed, Secret } from '@leyyo/core';
+import { Config, Field, Sealed } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { awsCredentials, type AwsCredentialsOptions } from '@leyyo/cloud-aws';
 
 /** The FQN of `EmailSesConfig`, its token in `.configure(...)`. */
 export const EMAIL_SES_CONFIG = 'leyyo.email.ses.EmailSesConfig';
 
 /**
- * The options of an Amazon SES connection. Opening makes no call (a sending-only IAM policy may
- * allow nothing else); `connectTimeoutMs` limits the connect of every request.
+ * The options of an Amazon SES connection: the region and the credentials of `@leyyo/cloud-aws`
+ * (keys, profile, role, web identity; the SDK's default chain without them) and those of SES.
+ * Opening makes no call (a sending-only IAM policy may allow nothing else); `connectTimeoutMs`
+ * limits the connect of every request.
  */
-export interface EmailSesOptions extends EmailOptions {
-  /** The AWS region of the SES account (`eu-west-1`); the SDK's own lookup (`AWS_REGION`) when missing. */
-  readonly region?: string | undefined;
-  /** The access key; the SDK's default credential chain (environment, profile, role) when missing. */
-  readonly accessKeyId?: string | undefined;
-  /** The secret of the access key; required with `accessKeyId`. */
-  readonly secretAccessKey?: string | undefined;
-  /** The session token of temporary credentials. */
-  readonly sessionToken?: string | undefined;
+export interface EmailSesOptions extends EmailOptions, AwsCredentialsOptions {
   /** The address of the API instead of the region's (a VPC endpoint, a test server). */
   readonly endpoint?: string | undefined;
   /** The configuration set every message is sent with (event publishing, a dedicated IP pool). */
@@ -25,19 +20,13 @@ export interface EmailSesOptions extends EmailOptions {
 
 /**
  * The config of an Amazon SES connection, `EMAIL_SES_*`, read only when a connection uses it
- * (`.configure(EMAIL_SES_CONFIG)`). Without keys the SDK's credential chain reads `AWS_*` itself.
+ * (`.configure(EMAIL_SES_CONFIG)`). The credential fields come from `@leyyo/cloud-aws`
+ * (`EMAIL_SES_REGION` or `AWS_REGION`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`, `_SESSION_TOKEN`,
+ * `_PROFILE`, `_ROLE_ARN`, `_ROLE_SESSION_NAME`, `_EXTERNAL_ID`, `_WEB_IDENTITY_TOKEN_FILE`);
+ * without a source the SDK's credential chain reads `AWS_*` itself.
  */
 @Config(EMAIL_SES_CONFIG, { prefix: 'EMAIL_SES', onDemand: true })
-export class EmailSesConfig implements EmailSesOptions {
-  /** `EMAIL_SES_REGION`: the AWS region; the SDK's own lookup when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() region: string | undefined;
-  /** `EMAIL_SES_ACCESS_KEY_ID`: the access key; the default credential chain when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() accessKeyId: string | undefined;
-  /** `EMAIL_SES_SECRET_ACCESS_KEY`: the secret of the access key. */
-  @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() secretAccessKey:
-    string | undefined;
-  /** `EMAIL_SES_SESSION_TOKEN`: the session token of temporary credentials. */
-  @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() sessionToken: string | undefined;
+export class EmailSesConfig extends awsCredentials.fieldsOf(Object) implements EmailSesOptions {
   /** `EMAIL_SES_ENDPOINT`: the address of the API instead of the region's. */
   @Field('leyyo.core.PlainText | undefined') @Sealed() endpoint: string | undefined;
   /** `EMAIL_SES_CONFIGURATION_SET_NAME`: the configuration set of every message. */

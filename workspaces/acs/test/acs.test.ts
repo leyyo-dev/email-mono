@@ -26,16 +26,10 @@ import {
 } from '@leyyo/email-acs';
 import { azureHmacSigner, parseAzureConnectionString } from '@leyyo/http-signers';
 import { attachFetch, useFakeApi } from './fake-api.ts';
-import {
-  acceptedOf,
-  acsErrorOf,
-  connectionStringOf,
-  isSigned,
-  TENANT_ID,
-  tokenOf,
-} from './acs-api.ts';
+import { acceptedOf, acsErrorOf, connectionStringOf, isSigned, TENANT_ID } from './acs-api.ts';
+import { useFakeEntra } from './entra.ts';
 
-const login = useFakeApi(() => tokenOf(login.delivered));
+const login = useFakeEntra('acs-token');
 const api = useFakeApi(() => acceptedOf(api.delivered));
 
 afterEach(() => {
@@ -66,7 +60,6 @@ function entraOf(extra: Partial<EmailAcsOptions> = {}): EmailAcsOptions {
     tenantId: TENANT_ID,
     clientId: 'client-1',
     clientSecret: 'secret-1',
-    loginUrl: login.url(),
     from: 'noreply@velo.example',
     ...extra,
   };
@@ -143,14 +136,13 @@ describe('[3.1] the request', () => {
     });
   });
 
-  test('[3.1.2] with Entra ID: a token at connect, sent as a bearer token', async () => {
+  test('[3.1.2] with Entra ID: a token of @leyyo/cloud-azure at connect, sent as a bearer token', async () => {
     attachFetch();
-    const tokensBefore = login.requests().length;
+    const tokensBefore = login.delivered;
     const email = EmailAcs.configure(entraOf()).attach();
     await email.connect();
-    const [token] = login.requests().slice(tokensBefore);
-    assert.equal(token?.path, `/${TENANT_ID}/oauth2/v2.0/token`);
-    assert.equal(new URLSearchParams(token.text).get('scope'), EMAIL_ACS_SCOPE);
+    testMatch.like(login.options.at(-1), { tenantId: TENANT_ID, clientId: 'client-1' });
+    testMatch.same(login.scopes.at(-1), [EMAIL_ACS_SCOPE]);
     await email.send({
       to: 'ada@mail.example',
       subject: 'Hi',
@@ -160,7 +152,7 @@ describe('[3.1] the request', () => {
     });
     await email.send({ to: [], bcc: 'audit@velo.example', subject: 'Hi', html: '<p>Hello</p>' });
     await email.ping();
-    assert.equal(login.requests().length, tokensBefore + 1);
+    assert.equal(login.delivered, tokensBefore + 1);
     const [text, bccOnly] = api.requests().slice(-2);
     assert.equal(text?.headers.authorization, `Bearer acs-token-${String(login.delivered)}`);
     testMatch.like(bccOnly?.body, {
@@ -259,18 +251,15 @@ describe('[3.2] errors', () => {
 
   test('[3.2.3] Entra ID refusing the client stops the connect', async () => {
     attachFetch();
-    login.next.push({
-      status: 401,
-      body: { error: 'invalid_client', error_description: 'AADSTS7000215' },
-    });
+    login.next.push('refuse');
     const email = EmailAcs.named('refused').configure(entraOf()).attach();
     const e = await testTool.rejectionOf(email.connect());
     assert.ok(e instanceof EmailAuthenticationError, String(e));
   });
 
-  test('[3.2.4] no credentials, or a tenant that is no id, is a developer error', async () => {
+  test('[3.2.4] no connection string nor endpoint, or a tenant that is no id, is a developer error', async () => {
     attachFetch();
-    const none = EmailAcs.named('none').configure({ endpoint: api.url() }).attach();
+    const none = EmailAcs.named('none').configure({ from: 'noreply@velo.example' }).attach();
     const missing = await testTool.rejectionOf(none.connect());
     assert.equal(
       missing instanceof DeveloperError ? missing.code : undefined,
@@ -318,14 +307,18 @@ describe('[3.3] package', () => {
       .decoratorsOf(EmailAcsConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
       .sort();
-    assert.equal(sealed.length, 7);
+    assert.equal(sealed.length, 11);
     testMatch.same(sealed, [
       'apiVersion',
+      'authorityHost',
+      'clientCertificatePassword',
+      'clientCertificatePath',
       'clientId',
       'clientSecret',
       'connectionString',
       'endpoint',
-      'loginUrl',
+      'federatedTokenFile',
+      'managedIdentityClientId',
       'tenantId',
     ]);
   });
@@ -374,5 +367,31 @@ describe('[3.3] package', () => {
       e instanceof DeveloperError ? e.code : undefined,
       'leyyo.email.acs.insecure-endpoint',
     );
+  });
+
+  test('[3.3.6] a connection string with Entra ID options is a developer error', async () => {
+    attachFetch();
+    const both = EmailAcs.named('both')
+      .configure({
+        connectionString: connectionStringOf(api.url()),
+        managedIdentityClientId: 'mail-identity',
+      })
+      .attach();
+    const e = await testTool.rejectionOf(both.connect());
+    assert.equal(
+      e instanceof DeveloperError ? e.code : undefined,
+      'leyyo.email.acs.repeated-credential',
+    );
+  });
+
+  test('[3.3.7] without an app secret the Entra ID options of @leyyo/cloud-azure go to the credential', async () => {
+    attachFetch();
+    vi.stubEnv('EMAIL_ACS_ENDPOINT', api.url());
+    vi.stubEnv('EMAIL_ACS_MANAGED_IDENTITY_CLIENT_ID', 'mail-identity');
+    const email = EmailAcs.configure(EMAIL_ACS_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    await email.connect();
+    assert.equal(email.isConnected, true);
+    testMatch.like(login.options.at(-1), { managedIdentityClientId: 'mail-identity' });
   });
 });

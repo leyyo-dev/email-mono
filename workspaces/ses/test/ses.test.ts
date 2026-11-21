@@ -1,5 +1,6 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { config, envSource, registry, Sealed } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   EmailAuthenticationError,
@@ -219,5 +220,36 @@ describe('[3.3] package', () => {
   test('[3.3.1] the config', () => {
     assert.equal(EMAIL_SES_CONFIG, 'leyyo.email.ses.EmailSesConfig');
     assert.equal(typeof EmailSesConfig, 'function');
+  });
+
+  test('[3.3.2] the credential fields of @leyyo/cloud-aws are read under EMAIL_SES_*, sealed', () => {
+    vi.stubEnv('AWS_REGION', 'eu-west-1');
+    vi.stubEnv('EMAIL_SES_PROFILE', 'mail');
+    vi.stubEnv('EMAIL_SES_ROLE_ARN', 'arn:aws:iam::1:role/mail');
+    vi.stubEnv('EMAIL_SES_CONFIGURATION_SET_NAME', 'rentals');
+    try {
+      const email = EmailSes.configure(EMAIL_SES_CONFIG).attach();
+      config.load({ sources: [envSource()] });
+      testMatch.like(email.$leyyo.options(), {
+        region: 'eu-west-1',
+        profile: 'mail',
+        roleArn: 'arn:aws:iam::1:role/mail',
+        configurationSetName: 'rentals',
+      });
+      const sealed = registry.get(Sealed);
+      assert.equal(registry.has(EmailSesConfig, sealed, 'profile'), true);
+      assert.equal(registry.has(EmailSesConfig, sealed, 'accessKeyId'), true);
+    } finally {
+      config.$testReset();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  test('[3.3.3] credential options that do not fit together fail at connect, before SES', async () => {
+    const email = EmailSes.named('partial')
+      .configure({ region: 'eu-west-1', accessKeyId: 'AKIDTEST' })
+      .attach();
+    const error = await testTool.rejectionOf(email.connect());
+    assert.equal((error as { code?: string }).code, 'leyyo.cloud.aws.partial-credentials');
   });
 });

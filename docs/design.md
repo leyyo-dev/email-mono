@@ -123,9 +123,11 @@ metrics and mapped errors. Decided 2026-11-21.
     mailbox) with the domain, SPF, DKIM and DMARC it already has, and the copies can land in Sent
     Items; ACS needs its own Azure resource, a domain verified there and its own sender addresses,
     and is a bulk sender like SES rather than "the company's mail". Graph is one JSON call with a
-    bearer token, so it goes through `HttpClient` (decision 3); the token is the
-    client-credentials grant of `oidcClientCredentials` of `@leyyo/http` (scope
-    `https://graph.microsoft.com/.default`), so the driver writes no token code. ACS can be
+    bearer token, so it goes through `HttpClient` (decision 3); the token comes from
+    `@leyyo/cloud-azure` (`bearerOf` on `credentialOf`, scope
+    `https://graph.microsoft.com/.default`; moved off `oidcClientCredentials` on 2026-11-22, so a
+    certificate, a workload or managed identity and the default chain work too), so the driver
+    writes no token code. ACS can be
     another driver later (`@leyyo/email-acs`), with its own key or token.
 13. **The sender of Graph is the mailbox of the URL** (2026-11-21): the driver sends from
     `wire.from.address` (the message's `from`, else the connection's), not always from the
@@ -152,8 +154,8 @@ metrics and mapped errors. Decided 2026-11-21.
     `huaweiCloudSigner`, `huaweiWsseSigner`, `awsSigV4Signer`), on `node:crypto` only. So:
     - a signature in the header goes through `signer`: Tencent's TC3-HMAC-SHA256 (decision 26),
       ACS's HMAC-SHA256 of the access key (decision 27), Alibaba's ACS3-HMAC-SHA256 (decision 28);
-    - a bearer token goes through `tokenProvider`: Gmail (a JWT exchanged for a token), Graph, ACS
-      with Entra ID; a client has one kind of authentication, so a driver picks it by its options;
+    - a bearer token goes through `tokenProvider`: Gmail (`@leyyo/cloud-gcp`), Graph and ACS with
+      Entra ID (`@leyyo/cloud-azure`); a client has one kind of authentication, so a driver picks it by its options;
     - the exception for a vendor's HTTP layer stays only where the signer is not the whole reason:
       Amazon SES and Yandex Postbox keep the AWS SDK for its credential chain (decision 29), and
       Oracle keeps the OCI SDK, since OCI's request signature is not among the signers
@@ -163,7 +165,10 @@ metrics and mapped errors. Decided 2026-11-21.
 16. **Gmail: one token per sending mailbox** (2026-11-21): domain-wide delegation makes a token
     for one mailbox (`sub` of the JWT), so the driver keeps one per mailbox; the token provider of
     the one Gmail client reads the mailbox of the send on its way from an `AsyncLocalStorage`.
-    The JWT is signed with `node:crypto` (RS256), no Google library; the MIME is nodemailer's
+    Since 2026-11-22 the auth of each mailbox comes from `@leyyo/cloud-gcp` (`authOf` with
+    `subject` the mailbox): `google-auth-library` signs the JWT and keeps the token, and the key is
+    `EMAIL_GMAIL_CREDENTIALS_JSON` or ADC (`_CLIENT_EMAIL`, `_PRIVATE_KEY` and `_TOKEN_URL` are
+    gone; the JWT had been signed with `node:crypto`). The MIME is nodemailer's
     `MailComposer` (`nodemailer` a dependency of `@leyyo/email-gmail`), its `Bcc` header kept,
     since Gmail sends to it and removes it. The sender is the mailbox of the URL, as with Graph
     (decision 13). The message goes base64url in `raw` of `messages/send`; the media upload
@@ -281,8 +286,11 @@ accounts/{accountId}/email/sending/send` of the API v4 with the API token as a b
     time; that value is a fixed vector of the driver's tests, which run without the SDK.
 27. **ACS over `HttpClient`** (2026-11-22): `@azure/core-rest-pipeline` and
     `@azure/communication-common` are gone. With a connection string, `parseAzureConnectionString`
-    reads it and `azureHmacSigner` signs every request; with Entra ID, `oidcClientCredentials` is
-    the `tokenProvider`, as before. The request, the answer and the operation id are those of
+    reads it and `azureHmacSigner` signs every request; with Entra ID, `bearerOf` of
+    `@leyyo/cloud-azure` is the `tokenProvider` (2026-11-22: `oidcClientCredentials` and
+    `EMAIL_ACS_LOGIN_URL` gave way to the Entra ID options of `@leyyo/cloud-azure`, so a
+    workload or managed identity works too; a connection string with them is
+    `leyyo.email.acs.repeated-credential`). The request, the answer and the operation id are those of
     decision 20 (one `POST emails:send`, no polling). An error code is read from `error.code` of the
     body only: `HttpClient` keeps no headers of an error answer, so `x-ms-error-code` alone (an
     answer without a body) falls to the status. Plain `http:` is refused at connect unless it is
@@ -310,7 +318,11 @@ accounts/{accountId}/email/sending/send` of the API v4 with the API token as a b
     requests, but SigV4 was only half of decision 8: the AWS SDK brings AWS's credential chain
     (profiles, ECS and EC2 roles, the web identity of a Kubernetes service account, refreshed as
     they expire), which a signer does not. `@leyyo/email-ses` and `@leyyo/email-yandex` (which
-    extends it) stay on `@aws-sdk/client-sesv2`.
+    extends it) stay on `@aws-sdk/client-sesv2`. Since 2026-11-22 `@leyyo/email-ses` takes its
+    region and credential fields from `@leyyo/cloud-aws` (`awsCredentials.fieldsOf`, adding a
+    profile, a role and a web identity token file to the keys) and gives the SDK client
+    `awsCredentials.sdkProviderOf(options)`; `@leyyo/email-yandex` keeps its own config with the
+    static keys only (Postbox is not AWS and takes no chain), which reach the same provider.
 30. **Oracle keeps the OCI SDK** (2026-11-22): OCI's request signature (draft-cavage HTTP
     signatures with the API signing key, RSA-SHA256 over chosen headers) is not among the signers of
     `@leyyo/http-signers` 0.1, so `@leyyo/email-oracle` stays on `oci-emaildataplane` (decision
@@ -423,9 +435,11 @@ passed on, the provider's own error first and `classOfStatus` after it).
 
 - `POST users/{mailbox}/sendMail` with `{ message, saveToSentItems }` (`saveToSentItems` false by
   default), the mailbox encoded in the path with its `@` kept. The token comes from
-  `oidcClientCredentials` (`tokenUrl` `{loginUrl}{tenantId}/oauth2/v2.0/token`, Basic
-  authentication of the client, kept until a minute before it expires, one request for concurrent
-  sends). `tenantId` is checked to be an id or a domain, so it cannot leave the path.
+  `@leyyo/cloud-azure` (`azureCredentials.bearerOf(azureCredentials.credentialOf(options), scope)`:
+  `@azure/identity` gets it, kept until five minutes before it expires, one request for concurrent
+  sends; 2026-11-22). `EMAIL_AZURE_LOGIN_URL` gave way to `EMAIL_AZURE_AUTHORITY_HOST`. A given
+  `tenantId` is checked to be an id or a domain. The errors of `@azure/identity` are told by name:
+  a network code in them is `EmailUnavailableError`, the rest `EmailAuthenticationError`.
 - Connect takes the first token within `connectTimeoutMs` (a wrong tenant, client or secret stops
   the start); the mailbox shows only at the first send (decision 11: no Graph call every
   `Mail.Send` app may make). `ping` asks the token provider again.
@@ -469,8 +483,8 @@ passed on, the provider's own error first and `classOfStatus` after it).
 - **ACS**: `HttpClient` with `azureHmacSigner` or the Entra ID token (decision 27); no call at connect with the key, the first token with Entra ID.
   Plain `http:` only to the loopback (the tests). 50 recipients and 7.5 MB of files refused before
   the call; tags dropped; the operation's id is the `messageId`.
-- Tests: fakes on local HTTP servers for each (Google's token endpoint verifies the JWT with the
-  public key; the fakes of Alibaba, Tencent and ACS compute the signature again apart from the
+- Tests: fakes on local HTTP servers for each (Gmail's and Graph's tokens come from spies on
+  `@leyyo/cloud-gcp` and `@leyyo/cloud-azure`, whose libraries reach no local server; the fakes of Alibaba, Tencent and ACS compute the signature again apart from the
   drivers and the signers, and the tests of Alibaba, Tencent and ACS keep a vector made with the
   vendor's SDK); a
   `test/live.test.ts` per driver sends one real message when its `EMAIL_{DRIVER}_*` and

@@ -17,7 +17,6 @@ import {
 import {
   EMAIL_AZURE_CONFIG,
   EMAIL_AZURE_GRAPH_URL,
-  EMAIL_AZURE_LOGIN_URL,
   EMAIL_AZURE_MAX_ATTACHMENT_BYTES,
   EMAIL_AZURE_SCOPE,
   EmailAzure,
@@ -25,9 +24,10 @@ import {
   type EmailAzureOptions,
 } from '@leyyo/email-azure';
 import { attachFetch, useFakeApi } from './fake-api.ts';
-import { graphErrorOf, sentOf, TENANT_ID, tokenOf } from './azure-api.ts';
+import { graphErrorOf, sentOf, TENANT_ID } from './azure-api.ts';
+import { useFakeEntra } from './entra.ts';
 
-const login = useFakeApi(() => tokenOf(login.delivered));
+const login = useFakeEntra();
 const graph = useFakeApi((request) => sentOf(request, graph.delivered));
 
 afterEach(() => {
@@ -45,7 +45,6 @@ function optionsOf(extra: Partial<EmailAzureOptions> = {}): EmailAzureOptions {
     tenantId: TENANT_ID,
     clientId: 'client-1',
     clientSecret: 'secret:1',
-    loginUrl: login.url(),
     graphUrl: graph.url(),
     from: 'noreply@velo.example',
     ...extra,
@@ -86,21 +85,17 @@ const MESSAGE: EmailMessage = {
 };
 
 describe('[3.1] the request', () => {
-  test('[3.1.1] takes a token by client credentials at connect and sends with it', async () => {
-    const tokensBefore = login.requests().length;
+  test('[3.1.1] takes a token of @leyyo/cloud-azure at connect and sends with it', async () => {
+    const tokensBefore = login.delivered;
     const sendsBefore = graph.requests().length;
     const email = await connected();
-    const [token] = since(login.requests(), tokensBefore);
-    assert.equal(token?.method, 'POST');
-    assert.equal(token.path, `/${TENANT_ID}/oauth2/v2.0/token`);
-    assert.equal(token.headers['content-type'], 'application/x-www-form-urlencoded');
-    // client_secret_basic, both parts form encoded (RFC 6749 2.3.1).
-    const basic = Buffer.from('client-1:secret%3A1').toString('base64');
-    assert.equal(token.headers.authorization, `Basic ${basic}`);
-    const form = new URLSearchParams(token.text);
-    assert.equal(form.get('grant_type'), 'client_credentials');
-    assert.equal(form.get('scope'), EMAIL_AZURE_SCOPE);
-    assert.equal(form.get('client_secret'), null);
+    assert.equal(login.delivered, tokensBefore + 1);
+    testMatch.like(login.options.at(-1), {
+      tenantId: TENANT_ID,
+      clientId: 'client-1',
+      clientSecret: 'secret:1',
+    });
+    testMatch.same(login.scopes.at(-1), [EMAIL_AZURE_SCOPE]);
 
     const sent = await email.send(MESSAGE);
     const [send] = since(graph.requests(), sendsBefore);
@@ -155,7 +150,7 @@ describe('[3.1] the request', () => {
   });
 
   test('[3.1.2] one token for every send; the sender is the mailbox of the URL', async () => {
-    const tokensBefore = login.requests().length;
+    const tokensBefore = login.delivered;
     const sendsBefore = graph.requests().length;
     const email = await connected({ saveToSentItems: true });
     await email.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hello' });
@@ -167,7 +162,7 @@ describe('[3.1] the request', () => {
       text: 'Attached',
     });
     await email.ping();
-    assert.equal(since(login.requests(), tokensBefore).length, 1);
+    assert.equal(login.delivered - tokensBefore, 1);
     const [text, other] = since(graph.requests(), sendsBefore);
     testMatch.like(text?.body, {
       message: { body: { contentType: 'Text', content: 'Hello' } },
@@ -247,14 +242,10 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] a token Entra ID refuses stops the connect as an authentication error', async () => {
+  test('[3.2.2] a token Entra ID refuses, or no credential at all, stops the connect as an authentication error', async () => {
     attachFetch();
-    const refusals = [
-      { status: 401, body: { error: 'invalid_client', error_description: 'AADSTS7000215' } },
-      { status: 400, body: { error: 'invalid_request', error_description: 'AADSTS90002' } },
-    ];
-    for (const [index, refusal] of refusals.entries()) {
-      login.next.push(refusal);
+    for (const [index, answer] of (['refuse', 'no-credential'] as const).entries()) {
+      login.next.push(answer);
       const email = EmailAzure.named(`refused-${String(index)}`)
         .configure(optionsOf())
         .attach();
@@ -264,11 +255,10 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.3] a sign-in server nothing listens on, or one that never answers', async () => {
+  test('[3.2.3] a sign-in server that cannot be reached, or one that never answers', async () => {
     attachFetch();
-    const down = EmailAzure.named('down')
-      .configure(optionsOf({ loginUrl: 'http://127.0.0.1:9' }))
-      .attach();
+    login.next.push('down');
+    const down = EmailAzure.named('down').configure(optionsOf()).attach();
     await assert.rejects(down.connect(), EmailUnavailableError);
     login.next.push('hang');
     const slow = EmailAzure.named('slow')
@@ -291,7 +281,6 @@ describe('[3.2] errors', () => {
 describe('[3.3] package', () => {
   test('[3.3.1] the config and the default addresses', () => {
     assert.equal(EMAIL_AZURE_CONFIG, 'leyyo.email.azure.EmailAzureConfig');
-    assert.equal(EMAIL_AZURE_LOGIN_URL, 'https://login.microsoftonline.com/');
     assert.equal(EMAIL_AZURE_GRAPH_URL, 'https://graph.microsoft.com/v1.0/');
     assert.equal(EMAIL_AZURE_SCOPE, 'https://graph.microsoft.com/.default');
     assert.equal(EMAIL_AZURE_MAX_ATTACHMENT_BYTES, 3 * 1024 * 1024);
@@ -322,14 +311,33 @@ describe('[3.3] package', () => {
       .decoratorsOf(EmailAzureConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
       .sort();
-    assert.equal(sealed.length, 6);
+    assert.equal(sealed.length, 10);
     testMatch.same(sealed, [
+      'authorityHost',
+      'clientCertificatePassword',
+      'clientCertificatePath',
       'clientId',
       'clientSecret',
+      'federatedTokenFile',
       'graphUrl',
-      'loginUrl',
+      'managedIdentityClientId',
       'saveToSentItems',
       'tenantId',
     ]);
+  });
+
+  test('[3.3.4] the Entra ID fields of @leyyo/cloud-azure: a managed identity, a national cloud', async () => {
+    vi.stubEnv('EMAIL_AZURE_MANAGED_IDENTITY_CLIENT_ID', 'mail-identity');
+    vi.stubEnv('EMAIL_AZURE_AUTHORITY_HOST', 'https://login.microsoftonline.us');
+    vi.stubEnv('EMAIL_AZURE_GRAPH_URL', graph.url());
+    attachFetch();
+    const email = EmailAzure.configure(EMAIL_AZURE_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    await email.connect();
+    testMatch.like(login.options.at(-1), {
+      managedIdentityClientId: 'mail-identity',
+      authorityHost: 'https://login.microsoftonline.us',
+    });
+    assert.equal(login.options.at(-1)?.clientSecret, undefined);
   });
 });

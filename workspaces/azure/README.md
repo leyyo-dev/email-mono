@@ -46,21 +46,30 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailAzure.configure(EMAIL_AZURE_CONFIG); // `main`, EMAIL_AZURE_*
 ```
 
-| Option             | `EMAIL_AZURE_*`      | Default                              | What it is                                               |
-| ------------------ | -------------------- | ------------------------------------ | -------------------------------------------------------- |
-| `tenantId`         | `TENANT_ID`          | required                             | the directory (tenant) id, or a domain of the tenant     |
-| `clientId`         | `CLIENT_ID`          | required                             | the application (client) id of the app registration      |
-| `clientSecret`     | `CLIENT_SECRET`      | required                             | a client secret of the app registration (a secret)       |
-| `from`             | `FROM`               | none                                 | the mailbox that sends the messages that give none       |
-| `saveToSentItems`  | `SAVE_TO_SENT_ITEMS` | `false`                              | keep a copy of every message in the mailbox's Sent Items |
-| `loginUrl`         | `LOGIN_URL`          | `https://login.microsoftonline.com/` | the sign-in address (a national cloud, a test)           |
-| `graphUrl`         | `GRAPH_URL`          | `https://graph.microsoft.com/v1.0/`  | the address of Graph (a national cloud, a test)          |
-| `connectTimeoutMs` | `CONNECT_TIMEOUT_MS` | 10 s                                 | the first token, at connect                              |
-| `callTimeoutMs`    | `CALL_TIMEOUT_MS`    | 1 minute                             | one send; also the client's limit; `0` for none          |
+| Option                      | `EMAIL_AZURE_*`               | Default                             | What it is                                               |
+| --------------------------- | ----------------------------- | ----------------------------------- | -------------------------------------------------------- |
+| `tenantId`                  | `TENANT_ID`                   | the default chain's                 | the directory (tenant) id, or a domain of the tenant     |
+| `clientId`                  | `CLIENT_ID`                   | the default chain's                 | the application (client) id of the app registration      |
+| `clientSecret`              | `CLIENT_SECRET`               | none                                | a client secret of the app registration (a secret)       |
+| `clientCertificatePath`     | `CLIENT_CERTIFICATE_PATH`     | none                                | a PEM or PFX certificate of the app registration         |
+| `clientCertificatePassword` | `CLIENT_CERTIFICATE_PASSWORD` | none                                | the password of the certificate (a secret)               |
+| `federatedTokenFile`        | `FEDERATED_TOKEN_FILE`        | none                                | a workload identity token file (AKS)                     |
+| `managedIdentityClientId`   | `MANAGED_IDENTITY_CLIENT_ID`  | none                                | a user-assigned managed identity                         |
+| `authorityHost`             | `AUTHORITY_HOST`              | `https://login.microsoftonline.com` | the Entra ID of a national cloud                         |
+| `from`                      | `FROM`                        | none                                | the mailbox that sends the messages that give none       |
+| `saveToSentItems`           | `SAVE_TO_SENT_ITEMS`          | `false`                             | keep a copy of every message in the mailbox's Sent Items |
+| `graphUrl`                  | `GRAPH_URL`                   | `https://graph.microsoft.com/v1.0/` | the address of Graph (a national cloud, a test)          |
+| `connectTimeoutMs`          | `CONNECT_TIMEOUT_MS`          | 10 s                                | the first token, at connect                              |
+| `callTimeoutMs`             | `CALL_TIMEOUT_MS`             | 1 minute                            | one send; also the client's limit; `0` for none          |
 
-Every option but `from` and the limits is sealed. The client sends no correlation id and no
-baggage: only the token. National clouds take both addresses, e.g.
-`https://login.microsoftonline.us/` and `https://graph.microsoft.us/v1.0/`.
+The credential options are those of `@leyyo/cloud-azure`: one source at most (a client secret
+or certificate with `tenantId` and `clientId`, a federated token file, a managed identity);
+without one `DefaultAzureCredential` (environment, workload identity, managed identity, then the
+developer tools; `AZURE_TOKEN_CREDENTIALS=prod` keeps those out in production). Every option but
+`from` and the limits is sealed; the secret and the certificate password are secrets. The client
+sends no correlation id and no baggage: only the token. National clouds take both addresses, e.g.
+`authorityHost` `https://login.microsoftonline.us` and `graphUrl`
+`https://graph.microsoft.us/v1.0/`.
 
 ## Setting up the tenant
 
@@ -76,11 +85,13 @@ baggage: only the token. National clouds take both addresses, e.g.
 
 ## How it sends
 
-- **Token**: `oidcClientCredentials` of `@leyyo/http` is the client's `tokenProvider`: the
-  client-credentials grant posted to `{loginUrl}{tenantId}/oauth2/v2.0/token` with the scope
-  `https://graph.microsoft.com/.default`, the client authenticated by HTTP Basic
-  (`client_secret_basic`, which Entra ID takes). The token is kept until a minute before it
-  expires and renewed then; concurrent sends share one request. The driver writes no token code.
+- **Token**: `azureCredentials.bearerOf(azureCredentials.credentialOf(options), scope)` of
+  `@leyyo/cloud-azure` is the client's `tokenProvider`, with the scope
+  `https://graph.microsoft.com/.default`; `@azure/identity` gets the token (client secret,
+  certificate, workload or managed identity, or the default chain). The token is kept until five
+  minutes before it expires and renewed then; concurrent sends share one request. The driver
+  writes no token code. The token requests go through `@azure/identity`'s own HTTP pipeline, not
+  the http-client provider.
 - **Connect** takes the first token within `connectTimeoutMs`, so a wrong tenant, client or secret
   stops the start. It cannot check the mailbox: Graph has no call that every `Mail.Send` app may
   make, so a wrong mailbox shows at the first send. **`ping`** asks the token provider again: the

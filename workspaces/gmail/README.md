@@ -50,25 +50,29 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailGmail.configure(EMAIL_GMAIL_CONFIG); // `main`, EMAIL_GMAIL_*
 ```
 
-| Option             | `EMAIL_GMAIL_*`      | Default                                  | What it is                                             |
-| ------------------ | -------------------- | ---------------------------------------- | ------------------------------------------------------ |
-| `clientEmail`      | `CLIENT_EMAIL`       | required                                 | the e-mail of the service account (`client_email`)     |
-| `privateKey`       | `PRIVATE_KEY`        | required                                 | its private key, PEM (`private_key`; a secret)         |
-| `from`             | `FROM`               | none                                     | the mailbox that sends the messages that give none     |
-| `tokenUrl`         | `TOKEN_URL`          | `https://oauth2.googleapis.com/token`    | the token endpoint, also the `aud` of the JWT (a test) |
-| `apiUrl`           | `API_URL`            | `https://gmail.googleapis.com/gmail/v1/` | the address of the Gmail API (a test)                  |
-| `connectTimeoutMs` | `CONNECT_TIMEOUT_MS` | 10 s                                     | the first token, at connect                            |
-| `callTimeoutMs`    | `CALL_TIMEOUT_MS`    | 1 minute                                 | one send; also the clients' limit; `0` for none        |
+| Option                      | `EMAIL_GMAIL_*`                         | Default                                  | What it is                                          |
+| --------------------------- | --------------------------------------- | ---------------------------------------- | --------------------------------------------------- |
+| `credentialsJson`           | `CREDENTIALS_JSON`                      | ADC (`GOOGLE_APPLICATION_CREDENTIALS`)   | the JSON key file of the service account (a secret) |
+| `projectId`                 | `PROJECT_ID`, or `GOOGLE_CLOUD_PROJECT` | the key's                                | the project of the credentials                      |
+| `impersonateServiceAccount` | `IMPERSONATE_SERVICE_ACCOUNT`           | none                                     | refused: delegation needs the account's own key     |
+| `from`                      | `FROM`                                  | none                                     | the mailbox that sends the messages that give none  |
+| `apiUrl`                    | `API_URL`                               | `https://gmail.googleapis.com/gmail/v1/` | the address of the Gmail API (a test)               |
+| `connectTimeoutMs`          | `CONNECT_TIMEOUT_MS`                    | 10 s                                     | the first token, at connect                         |
+| `callTimeoutMs`             | `CALL_TIMEOUT_MS`                       | 1 minute                                 | one send; also the clients' limit; `0` for none     |
 
-Every option but `from` and the limits is sealed. The private key may hold its line breaks escaped
-(`\n`), as an environment variable holds `private_key` of the key file; a value that is no PEM key
-stops the start (`leyyo.email.gmail.invalid-private-key`). The clients send no correlation id and
-no baggage.
+The credential options are those of `@leyyo/cloud-gcp`. Domain-wide delegation signs a JWT with
+the key of the service account, so the key is needed: the whole JSON key file in
+`credentialsJson`, or its path in `GOOGLE_APPLICATION_CREDENTIALS` (Application Default
+Credentials). A `credentialsJson` that is no JSON object stops the start
+(`leyyo.cloud.gcp.invalid-credentials`), and so does `impersonateServiceAccount`
+(`leyyo.cloud.gcp.subject-with-impersonation`). Every option but `from` and the limits is sealed.
+The client sends no correlation id and no baggage.
 
 ## Setting up the domain
 
 1. Create a service account in a Google Cloud project, enable the Gmail API there and create a JSON
-   key: `client_email` and `private_key` are the options.
+   key: its whole content is `EMAIL_GMAIL_CREDENTIALS_JSON` (or its path
+   `GOOGLE_APPLICATION_CREDENTIALS`).
 2. In the Admin console of Google Workspace (Security, API controls, Domain-wide delegation), add
    the **numeric client id** of the service account with the scope
    `https://www.googleapis.com/auth/gmail.send`, and nothing more.
@@ -78,13 +82,15 @@ no baggage.
 
 ## How it sends
 
-- **Token**: a JWT signed with `node:crypto` (RS256: `iss` the service account, `sub` the sending
-  mailbox, `scope` `gmail.send`, `aud` the token endpoint, valid an hour), exchanged at
-  `oauth2.googleapis.com/token` (`grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer`). One
-  token **per mailbox**, kept until a minute before it expires; concurrent sends of a mailbox share
-  one request. The token goes to Gmail as `Authorization: Bearer ...` through the client's
-  `tokenProvider`.
-- **Connect** reads the key and, when the options give `from`, takes its token within
+- **Token**: `gcpCredentials.authOf({ ...options, subject: mailbox, scopes: [gmail.send] })` of
+  `@leyyo/cloud-gcp` makes one auth **per mailbox**; `google-auth-library` signs its JWT (RS256,
+  `sub` the sending mailbox) and exchanges it at `oauth2.googleapis.com/token`
+  (`grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer`), keeping the token until it is due;
+  concurrent sends of a mailbox share one auth. The token goes to Gmail as
+  `Authorization: Bearer ...` through the client's `tokenProvider`. A refused JWT (`invalid_grant`,
+  `unauthorized_client`, `access_denied`) is `EmailAuthenticationError`, a token endpoint that
+  cannot be reached `EmailUnavailableError`.
+- **Connect**, when the options give `from`, takes its token within
   `connectTimeoutMs`: a wrong key, a missing delegation or a mailbox not in the domain stops the
   start. Without `from` nothing is asked. **`ping`** asks for the token of `from` again (the kept
   one, or a new one when it is due); Gmail has no call a `gmail.send` token may make besides
@@ -130,18 +136,17 @@ read 2026-11-21.
 
 ## Tests
 
-`emailSuite` and the driver's own checks run against fakes of Google's token endpoint and of the
-Gmail API on local HTTP servers (`vitestKit.useHttpServer` of `@leyyo/test`) through
-`@leyyo/http-fetch`. The tests make an RSA key pair; the fake token endpoint verifies the JWT's
-RS256 signature with its public key and reads the claims; the MIME of `raw` is read back with
-`mailparser`. No test reaches the network.
+`emailSuite` and the driver's own checks run against a fake auth of `@leyyo/cloud-gcp` (a spy on
+`gcpCredentials.authOf`: one auth per mailbox, refusals, a token endpoint that is down or hangs)
+and a fake of the Gmail API on a local HTTP server (`vitestKit.useHttpServer` of `@leyyo/test`)
+through `@leyyo/http-fetch`; the MIME of `raw` is read back with `mailparser`. No test reaches the
+network. The JWT itself is `google-auth-library`'s.
 
 `test/live.test.ts` sends one real message through Gmail when these are all set, and is skipped
 otherwise:
 
 ```sh
-EMAIL_GMAIL_CLIENT_EMAIL=<client_email of the key file> \
-EMAIL_GMAIL_PRIVATE_KEY="<private_key of the key file>" \
+EMAIL_GMAIL_CREDENTIALS_JSON="$(cat key.json)" \
 EMAIL_GMAIL_FROM=<a mailbox of the domain> \
 EMAIL_GMAIL_TEST_TO=<the recipient> \
 npx vitest run test/live.test.ts

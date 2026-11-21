@@ -1,7 +1,8 @@
 import { EmailGmail } from '@leyyo/email-gmail';
 import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing';
 import { attachFetch, useFakeApi, type FakeAnswer } from './fake-api.ts';
-import { CLIENT_EMAIL, gmailErrorOf, PRIVATE_KEY, sentOf, tokenOf } from './gmail-api.ts';
+import { gmailErrorOf, KEY_JSON, sentOf } from './gmail-api.ts';
+import { useFakeGoogle } from './google-auth.ts';
 
 /** Gmail's answer for each failure the suite asks for. */
 const FAILURES: Readonly<Record<EmailSuiteFailure, FakeAnswer>> = {
@@ -13,17 +14,15 @@ const FAILURES: Readonly<Record<EmailSuiteFailure, FakeAnswer>> = {
   unavailable: gmailErrorOf(503, 'backendError', 'UNAVAILABLE'),
 };
 
-const google = useFakeApi((request) => tokenOf(request, google.delivered));
+useFakeGoogle();
 const gmail = useFakeApi(() => sentOf(gmail.delivered));
 
-// The behaviour of every driver, against fakes of Google's token endpoint and of the Gmail API.
+// The behaviour of every driver, against a fake auth of @leyyo/cloud-gcp and a fake Gmail API.
 emailSuite(1, async () => {
   attachFetch();
   const email = EmailGmail.create('suite')
     .configure({
-      clientEmail: CLIENT_EMAIL,
-      privateKey: PRIVATE_KEY,
-      tokenUrl: google.url(),
+      credentialsJson: KEY_JSON,
       apiUrl: gmail.url(),
       from: 'Velo <noreply@velo.example>',
       callTimeoutMs: 1000,

@@ -1,7 +1,8 @@
 import { EmailAzure } from '@leyyo/email-azure';
 import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing';
 import { attachFetch, useFakeApi, type FakeAnswer } from './fake-api.ts';
-import { graphErrorOf, sentOf, TENANT_ID, tokenOf } from './azure-api.ts';
+import { graphErrorOf, sentOf, TENANT_ID } from './azure-api.ts';
+import { useFakeEntra } from './entra.ts';
 
 /** Graph's answer for each failure the suite asks for. */
 const FAILURES: Readonly<Record<EmailSuiteFailure, FakeAnswer>> = {
@@ -13,7 +14,7 @@ const FAILURES: Readonly<Record<EmailSuiteFailure, FakeAnswer>> = {
   unavailable: graphErrorOf(503, 'ServiceNotAvailable'),
 };
 
-const login = useFakeApi(() => tokenOf(login.delivered));
+useFakeEntra();
 const graph = useFakeApi((request) => sentOf(request, graph.delivered));
 
 // The behaviour of every driver, against fakes of Entra ID and Graph.
@@ -24,7 +25,6 @@ emailSuite(1, async () => {
       tenantId: TENANT_ID,
       clientId: 'client-1',
       clientSecret: 'secret-1',
-      loginUrl: login.url(),
       graphUrl: graph.url(),
       from: 'Velo <noreply@velo.example>',
       callTimeoutMs: 1000,

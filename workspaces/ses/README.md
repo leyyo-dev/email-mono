@@ -36,23 +36,31 @@ import { EMAIL_SES_CONFIG, EmailSes } from '@leyyo/email-ses';
 EmailSes.configure(EMAIL_SES_CONFIG); // `main`, EMAIL_SES_*
 ```
 
-| Option                 | `EMAIL_SES_*`            | Default                    | What it is                                       |
-| ---------------------- | ------------------------ | -------------------------- | ------------------------------------------------ |
-| `region`               | `REGION`                 | the SDK's (`AWS_REGION`)   | the region of the SES account                    |
-| `accessKeyId`          | `ACCESS_KEY_ID`          | the SDK's credential chain | the access key                                   |
-| `secretAccessKey`      | `SECRET_ACCESS_KEY`      | none                       | the secret of the access key                     |
-| `sessionToken`         | `SESSION_TOKEN`          | none                       | the session token of temporary credentials       |
-| `endpoint`             | `ENDPOINT`               | the region's               | the address of the API (a VPC endpoint, a test)  |
-| `configurationSetName` | `CONFIGURATION_SET_NAME` | the identity's default     | the configuration set of every message           |
-| `from`                 | `FROM`                   | none                       | the sender of the messages that give none        |
-| `connectTimeoutMs`     | `CONNECT_TIMEOUT_MS`     | 10 s                       | the connect of every request                     |
-| `callTimeoutMs`        | `CALL_TIMEOUT_MS`        | 1 minute                   | one send; also the SDK's request limit; `0` none |
+| Option                 | `EMAIL_SES_*`             | Default                    | What it is                                       |
+| ---------------------- | ------------------------- | -------------------------- | ------------------------------------------------ |
+| `region`               | `REGION`, or `AWS_REGION` | the SDK's                  | the region of the SES account                    |
+| `accessKeyId`          | `ACCESS_KEY_ID`           | the SDK's credential chain | the access key                                   |
+| `secretAccessKey`      | `SECRET_ACCESS_KEY`       | none                       | the secret of the access key                     |
+| `sessionToken`         | `SESSION_TOKEN`           | none                       | the session token of temporary credentials       |
+| `profile`              | `PROFILE`                 | none                       | a profile of `~/.aws/config`, SSO included       |
+| `roleArn`              | `ROLE_ARN`                | none                       | a role assumed with the base credentials         |
+| `roleSessionName`      | `ROLE_SESSION_NAME`       | the SDK's                  | the session name of the assumed role             |
+| `externalId`           | `EXTERNAL_ID`             | none                       | the external id of the role's trust policy       |
+| `webIdentityTokenFile` | `WEB_IDENTITY_TOKEN_FILE` | none                       | a web identity token, with `roleArn`             |
+| `endpoint`             | `ENDPOINT`                | the region's               | the address of the API (a VPC endpoint, a test)  |
+| `configurationSetName` | `CONFIGURATION_SET_NAME`  | the identity's default     | the configuration set of every message           |
+| `from`                 | `FROM`                    | none                       | the sender of the messages that give none        |
+| `connectTimeoutMs`     | `CONNECT_TIMEOUT_MS`      | 10 s                       | the connect of every request                     |
+| `callTimeoutMs`        | `CALL_TIMEOUT_MS`         | 1 minute                   | one send; also the SDK's request limit; `0` none |
 
-`region`, the keys and `endpoint` are sealed; the keys are secrets. Without `accessKeyId` the SDK
-finds the credentials itself (environment, profile, ECS or EC2 role, web identity of a Kubernetes
-service account). `.native({ ... })` passes the SDK's own client config (a `credentials` provider,
-a `logger`); the region, the endpoint, the attempts, the request handler and, with keys in the
-options, the credentials are the driver's, and the start warns when `.native` sets them.
+The region and the credential fields are those of `@leyyo/cloud-aws`, sealed, the keys and the
+session token secrets. One source of base credentials at most (the keys, a profile or a web
+identity token file), with a role assumed over it; half a key pair or two sources fail at connect
+(`leyyo.cloud.aws.*`). Without a source the SDK finds the credentials itself (environment,
+profile, ECS or EC2 role, web identity of a Kubernetes service account). `.native({ ... })`
+passes the SDK's own client config (a `credentials` provider, a `logger`); the region, the
+endpoint, the attempts, the request handler and, with a credential source in the options, the
+credentials are the driver's, and the start warns when `.native` sets them.
 
 ## How it sends
 

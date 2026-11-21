@@ -1,11 +1,9 @@
-import { Config, Field, Sealed, Secret } from '@leyyo/core';
+import { Config, Field, Sealed } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { azureCredentials, type AzureCredentialsOptions } from '@leyyo/cloud-azure';
 
 /** The FQN of `EmailAzureConfig`, its token in `.configure(...)`. */
 export const EMAIL_AZURE_CONFIG = 'leyyo.email.azure.EmailAzureConfig';
-
-/** The sign-in address of Entra ID when the options give none (the global cloud). */
-export const EMAIL_AZURE_LOGIN_URL = 'https://login.microsoftonline.com/';
 
 /** The address of Microsoft Graph v1.0 when the options give none (the global cloud). */
 export const EMAIL_AZURE_GRAPH_URL = 'https://graph.microsoft.com/v1.0/';
@@ -19,16 +17,12 @@ export const EMAIL_AZURE_SCOPE = 'https://graph.microsoft.com/.default';
  */
 export const EMAIL_AZURE_MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024;
 
-/** The options of a Microsoft Graph connection. */
-export interface EmailAzureOptions extends EmailOptions {
-  /** The tenant of the application: its id (a GUID) or one of its domains. */
-  readonly tenantId: string;
-  /** The application (client) id of the app registration. */
-  readonly clientId: string;
-  /** A client secret of the app registration. */
-  readonly clientSecret: string;
-  /** The sign-in address of Entra ID; `https://login.microsoftonline.com/` when missing. */
-  readonly loginUrl?: string | undefined;
+/**
+ * The options of a Microsoft Graph connection: the Entra ID credentials of `@leyyo/cloud-azure`
+ * (a client secret or certificate of the app registration, a workload or managed identity;
+ * `DefaultAzureCredential` without a source) and those of Graph.
+ */
+export interface EmailAzureOptions extends EmailOptions, AzureCredentialsOptions {
   /** The address of Graph; `https://graph.microsoft.com/v1.0/` when missing. */
   readonly graphUrl?: string | undefined;
   /** Whether a copy of every message is kept in the mailbox's Sent Items; `false` when missing. */
@@ -37,18 +31,16 @@ export interface EmailAzureOptions extends EmailOptions {
 
 /**
  * The config of a Microsoft Graph connection, `EMAIL_AZURE_*`, read only when a connection uses it
- * (`.configure(EMAIL_AZURE_CONFIG)`). The driver uses no SDK, so there are no aliases.
+ * (`.configure(EMAIL_AZURE_CONFIG)`). The credential fields come from `@leyyo/cloud-azure`
+ * (`EMAIL_AZURE_TENANT_ID`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_CLIENT_CERTIFICATE_PATH`,
+ * `_CLIENT_CERTIFICATE_PASSWORD`, `_FEDERATED_TOKEN_FILE`, `_MANAGED_IDENTITY_CLIENT_ID`,
+ * `_AUTHORITY_HOST`). The driver uses no Graph SDK, so there are no aliases.
  */
 @Config(EMAIL_AZURE_CONFIG, { prefix: 'EMAIL_AZURE', onDemand: true })
-export class EmailAzureConfig implements EmailAzureOptions {
-  /** `EMAIL_AZURE_TENANT_ID`: the tenant, its id or one of its domains. */
-  @Field('leyyo.core.PlainText') @Sealed() tenantId!: string;
-  /** `EMAIL_AZURE_CLIENT_ID`: the application (client) id. */
-  @Field('leyyo.core.PlainText') @Sealed() clientId!: string;
-  /** `EMAIL_AZURE_CLIENT_SECRET`: a client secret of the application. */
-  @Field('leyyo.core.PlainText') @Secret() @Sealed() clientSecret!: string;
-  /** `EMAIL_AZURE_LOGIN_URL`: the sign-in address; `https://login.microsoftonline.com/` when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() loginUrl: string | undefined;
+export class EmailAzureConfig
+  extends azureCredentials.fieldsOf(Object)
+  implements EmailAzureOptions
+{
   /** `EMAIL_AZURE_GRAPH_URL`: the address of Graph; `https://graph.microsoft.com/v1.0/` when missing. */
   @Field('leyyo.core.PlainText | undefined') @Sealed() graphUrl: string | undefined;
   /** `EMAIL_AZURE_FROM`: the mailbox that sends the messages that give no sender. */

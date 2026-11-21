@@ -7,13 +7,11 @@ import { EMAIL_GMAIL_CONFIG, EmailGmail } from '@leyyo/email-gmail';
 import { attachFetch } from './fake-api.ts';
 
 // Sends one real message through the Gmail API when the service account, the sender and the
-// recipient are all set: EMAIL_GMAIL_CLIENT_EMAIL, EMAIL_GMAIL_PRIVATE_KEY, EMAIL_GMAIL_FROM (a
-// mailbox of the Workspace domain the account may act as) and EMAIL_GMAIL_TEST_TO. Skipped
-// otherwise. It prints nothing: no key, no address.
+// recipient are all set: EMAIL_GMAIL_CREDENTIALS_JSON (the key file of the service account),
+// EMAIL_GMAIL_FROM (a mailbox of the Workspace domain the account may act as) and
+// EMAIL_GMAIL_TEST_TO. Skipped otherwise. It prints nothing: no key, no address.
 const env = testTool.envOf('EMAIL_GMAIL');
-const isSet = ['clientEmail', 'privateKey', 'from', 'testTo'].every(
-  (key) => env[key] !== undefined,
-);
+const isSet = ['credentialsJson', 'from', 'testTo'].every((key) => env[key] !== undefined);
 
 afterAll(() => {
   emails.$testReset();

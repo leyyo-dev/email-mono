@@ -1,4 +1,4 @@
-import { BaseError, DeveloperError, type HookSet } from '@leyyo/core';
+import { BaseError, DeveloperError, networkErrors, type HookSet } from '@leyyo/core';
 import {
   EMAIL_CALL_TIMEOUT_MS,
   EmailAuthenticationError,
@@ -22,14 +22,11 @@ import {
   HttpClientCanceledError,
   HttpClientNetworkError,
   HttpClientTimeoutError,
-  OidcAnswerError,
-  oidcClientCredentials,
-  OidcTokenRefusedError,
 } from '@leyyo/http';
 import { azureHmacSigner, parseAzureConnectionString } from '@leyyo/http-signers';
+import { azureCredentials } from '@leyyo/cloud-azure';
 import {
   EMAIL_ACS_API_VERSION,
-  EMAIL_ACS_LOGIN_URL,
   EMAIL_ACS_MAX_ATTACHMENT_BYTES,
   EMAIL_ACS_MAX_RECIPIENTS,
   EMAIL_ACS_SCOPE,
@@ -63,6 +60,14 @@ interface SendAnswer {
   readonly id?: unknown;
 }
 
+/** The errors of `@azure/identity` when it gets no token, by their names. */
+const IDENTITY_ERRORS: ReadonlySet<string> = new Set([
+  'AuthenticationError',
+  'AggregateAuthenticationError',
+  'CredentialUnavailableError',
+  'AuthenticationRequiredError',
+]);
+
 /** A tenant: its id (a GUID) or one of its domains; nothing that could leave the path. */
 const TENANT = /^[A-Za-z0-9][A-Za-z0-9.-]*$/;
 
@@ -82,10 +87,10 @@ const CODES: Readonly<Record<string, EmailErrorClass>> = {
  * Azure Communication Services Email over `POST {endpoint}/emails:send` of its REST API, through
  * `HttpClient` of `@leyyo/http`, without the SDK: the access key signs every request with
  * HMAC-SHA256 (`azureHmacSigner` of `@leyyo/http-signers`, the client's `signer`); with Entra ID,
- * the token of `oidcClientCredentials` of `@leyyo/http` is the client's `tokenProvider`. A client
- * has one of them, picked by the options. `EmailAcs.configure(EMAIL_ACS_CONFIG)` reads
- * `EMAIL_ACS_*`, `.configure({ connectionString, from })` or `.configure({ endpoint, tenantId,
- * clientId, clientSecret, from })` takes the options. The application attaches an http-client
+ * the token of `@leyyo/cloud-azure` (`bearerOf` on `credentialOf`) is the client's
+ * `tokenProvider`. A client has one of them, picked by the options.
+ * `EmailAcs.configure(EMAIL_ACS_CONFIG)` reads `EMAIL_ACS_*`, `.configure({ connectionString, from })`
+ * or `.configure({ endpoint, managedIdentityClientId, from })` takes the options. The application attaches an http-client
  * provider (`@leyyo/http-fetch`).
  *
  * ACS answers `202` with the id of the send's operation; the driver returns it and never polls the
@@ -117,8 +122,9 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
    * Creates the client with the access key's signature, or with the Entra ID token, taking the
    * first token within the connect limit (a wrong tenant, client or secret stops the start).
    * @throws {DeveloperError} `leyyo.email.acs.missing-credentials`, `leyyo.email.acs.invalid-tenant`,
-   * `leyyo.email.acs.insecure-endpoint`, and `leyyo.http.signers.invalid-connection-string` of a
-   * broken connection string.
+   * `leyyo.email.acs.repeated-credential`, `leyyo.email.acs.insecure-endpoint`,
+   * `leyyo.http.signers.invalid-connection-string` of a broken connection string, and
+   * `leyyo.cloud.azure.*` when the Entra ID options don't fit together.
    */
   protected async open(): Promise<EmailAcsNative> {
     const options = this.resolved();
@@ -134,6 +140,17 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
       ...(callMs === 0 ? {} : { timeoutMs: callMs }),
     };
     if (options.connectionString !== undefined) {
+      if (azureCredentials.hasSource(options)) {
+        throw new DeveloperError(
+          'leyyo.email.acs.repeated-credential',
+          'An ACS e-mail connection takes a connection string or Entra ID options, not both',
+          {
+            connection: this.name,
+            hint: 'The client signs with the access key of the connection string or sends an Entra ID token; with both it would be unclear which one the calls use.',
+            fix: 'Keep EMAIL_ACS_CONNECTION_STRING, or remove it and keep EMAIL_ACS_ENDPOINT with the Entra ID options.',
+          },
+        );
+      }
       const { endpoint, accessKey } = parseAzureConnectionString(options.connectionString);
       return new HttpClient({
         ...common,
@@ -181,12 +198,18 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
   }
 
   protected errorClassOf(e: unknown): EmailErrorClass | undefined {
-    // Entra ID refused the client (a wrong secret, an unknown tenant or client: AADSTS...).
-    if (e instanceof OidcTokenRefusedError) {
-      return EmailAuthenticationError;
+    // Entra ID could not be reached by @azure/identity.
+    const name = e instanceof Error ? e.name : '';
+    if (
+      (IDENTITY_ERRORS.has(name) || name === 'RestError') &&
+      networkErrors.codeOf(e) !== undefined
+    ) {
+      return EmailUnavailableError;
     }
-    if (e instanceof OidcAnswerError) {
-      return EmailProviderError;
+    // Entra ID refused the client (a wrong secret, an unknown tenant or client: AADSTS...), or no
+    // credential of the chain is there.
+    if (IDENTITY_ERRORS.has(name)) {
+      return EmailAuthenticationError;
     }
     // The signal of the send ran out, or the client's own limit.
     if (e instanceof HttpClientTimeoutError || e instanceof HttpClientCanceledError) {
@@ -224,34 +247,29 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
   }
 
   /**
-   * The endpoint of the Entra ID mode, with its application checked.
+   * The endpoint of the Entra ID mode, with its tenant checked when one is given.
    * @throws {DeveloperError} `leyyo.email.acs.missing-credentials`, `leyyo.email.acs.invalid-tenant`.
    */
   private _entraEndpointOf(options: EmailAcsOptions): string {
-    const { endpoint, tenantId, clientId, clientSecret } = options;
-    if (
-      endpoint === undefined ||
-      tenantId === undefined ||
-      clientId === undefined ||
-      clientSecret === undefined
-    ) {
+    const { endpoint, tenantId } = options;
+    if (endpoint === undefined) {
       throw new DeveloperError(
         'leyyo.email.acs.missing-credentials',
-        'An ACS e-mail connection needs a connection string, or an endpoint with an Entra ID application',
+        'An ACS e-mail connection needs a connection string, or an endpoint for Entra ID',
         {
           connection: this.name,
-          hint: 'ACS takes the access key of the resource (its connection string) or an Entra ID token of an application with a role on the resource.',
-          fix: 'Give EMAIL_ACS_CONNECTION_STRING, or EMAIL_ACS_ENDPOINT with EMAIL_ACS_TENANT_ID, EMAIL_ACS_CLIENT_ID and EMAIL_ACS_CLIENT_SECRET.',
+          hint: 'ACS takes the access key of the resource (its connection string) or an Entra ID token of an identity with a role on the resource, sent to its endpoint.',
+          fix: 'Give EMAIL_ACS_CONNECTION_STRING, or EMAIL_ACS_ENDPOINT with the Entra ID options (EMAIL_ACS_CLIENT_SECRET, _MANAGED_IDENTITY_CLIENT_ID, ...; DefaultAzureCredential without them).',
         },
       );
     }
-    if (!TENANT.test(tenantId)) {
+    if (tenantId !== undefined && !TENANT.test(tenantId)) {
       throw new DeveloperError(
         'leyyo.email.acs.invalid-tenant',
         'The tenant of an ACS e-mail connection is its id or one of its domains',
         {
           connection: this.name,
-          hint: 'The tenant is a part of the address of the token endpoint ({loginUrl}{tenantId}/oauth2/v2.0/token).',
+          hint: 'The tenant is a part of the address of the token endpoint of Entra ID.',
           fix: 'Give the directory (tenant) id of the app registration: EMAIL_ACS_TENANT_ID=00000000-0000-0000-0000-000000000000.',
         },
       );
@@ -259,22 +277,9 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
     return endpoint;
   }
 
-  /** The token provider of the Entra ID application: the client-credentials grant. */
+  /** The token provider of Entra ID: `@leyyo/cloud-azure` for the scope of ACS. */
   private _tokenOf(options: EmailAcsOptions): () => Promise<string> {
-    const loginUrl = (options.loginUrl ?? EMAIL_ACS_LOGIN_URL).replace(/\/+$/, '');
-    const provider = oidcClientCredentials({
-      tokenUrl: `${loginUrl}/${options.tenantId ?? ''}/oauth2/v2.0/token`,
-      clientId: options.clientId ?? '',
-      clientSecret: options.clientSecret ?? '',
-      scope: EMAIL_ACS_SCOPE,
-    });
-    return async () => {
-      const token = await provider();
-      if (token === undefined || token === '') {
-        throw new EmailProviderError({ connection: this.name, op: 'token' });
-      }
-      return token;
-    };
+    return azureCredentials.bearerOf(azureCredentials.credentialOf(options), EMAIL_ACS_SCOPE);
   }
 
   /**
