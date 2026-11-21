@@ -6,6 +6,12 @@
     },
     "workspaces/smtp": {
       "ignoreDependencies": ["@types/smtp-server", "@types/mailparser"]
+    },
+    "workspaces/gmail": {
+      "ignoreDependencies": ["@types/mailparser"]
+    },
+    "workspaces/oracle": {
+      "ignoreDependencies": ["@types/mailparser"]
     }
   }
 }

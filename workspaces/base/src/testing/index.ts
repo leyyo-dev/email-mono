@@ -10,5 +10,6 @@ export {
   emailSuite,
   type EmailSuiteFactory,
   type EmailSuiteFailure,
+  type EmailSuiteRefusal,
   type EmailSuiteTarget,
 } from './suite.ts';

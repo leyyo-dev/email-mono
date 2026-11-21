@@ -100,13 +100,18 @@ export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOp
     );
   }
 
+  /**
+   * Takes the name, the settings, the SDK's config of `.native(...)` and the hooks; `tech` names
+   * the driver, `ses` unless a driver of an SES-compatible API extends this one (`yandex`).
+   */
   protected constructor(
     name: string,
     settings: EmailSettings<EmailSesOptions, EmailSesOptions>,
     library: EmailSesNative | undefined,
     hooks: HookSet<EmailHook> | undefined,
+    tech = 'ses',
   ) {
-    super('ses', name, settings, library, hooks);
+    super(tech, name, settings, library, hooks);
     this._options = library ?? {};
   }
 

@@ -1,0 +1,149 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+                                   ░██░██
+                                      ░██
+ ░███████ ░█████████████  ░██████  ░██░██  ░██████  ░███████  ░███████
+░██    ░██░██   ░██   ░██      ░██ ░██░██░██████░██░██    ░██░██
+░█████████░██   ░██   ░██ ░███████ ░██░██  ░███████░██        ░███████
+░██       ░██   ░██   ░██░██   ░██ ░██░██ ░██   ░██░██    ░██       ░██
+ ░███████ ░██   ░██   ░██ ░█████░██░██░██  ░█████░██░███████  ░███████
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+🟩 leyyo
+🟩 email
+🟩 azure
+🟩 azure-communication-services
+🟩 acs
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
+# @leyyo/email-acs
+
+The [Azure Communication Services Email](https://learn.microsoft.com/azure/communication-services/concepts/email/email-overview)
+driver of the Leyyo e-mail senders: `POST {endpoint}/emails:send` of its REST API with the access
+key of the resource (HMAC-SHA256) or an Entra ID application token. The access key's signature goes
+in the `Authorization` header, which `HttpClient` of `@leyyo/http` does not let a caller write, so
+the request goes through the HTTP pipeline of the Azure SDK (`@azure/core-rest-pipeline`, with the
+signing policy of `@azure/communication-common`), not through `@azure/communication-email`
+(`docs/design.md`). It extends `EmailBase` of `@leyyo/email`, so it has the same `send`, setup,
+health check, metrics and errors as every e-mail driver.
+
+For the company's own Microsoft 365 mailboxes, use `@leyyo/email-azure` (Microsoft Graph); ACS is
+Azure's bulk sender with its own domains and sender addresses.
+
+```ts
+import { EMAIL_ACS_CONFIG, EmailAcs } from '@leyyo/email-acs';
+
+EmailAcs.configure(EMAIL_ACS_CONFIG); // `main`, EMAIL_ACS_*
+```
+
+| Option                           | `EMAIL_ACS_*`                       | Default                              | What it is                                                  |
+| -------------------------------- | ----------------------------------- | ------------------------------------ | ----------------------------------------------------------- |
+| `connectionString`               | `CONNECTION_STRING`                 | none                                 | `endpoint=...;accesskey=...` of the resource (a secret)     |
+| `endpoint`                       | `ENDPOINT`                          | none                                 | `https://<resource>.communication.azure.com`, with Entra ID |
+| `tenantId`                       | `TENANT_ID`                         | none                                 | the tenant of the Entra ID application                      |
+| `clientId`                       | `CLIENT_ID`                         | none                                 | the application (client) id                                 |
+| `clientSecret`                   | `CLIENT_SECRET`                     | none                                 | a client secret of the application (a secret)               |
+| `loginUrl`                       | `LOGIN_URL`                         | `https://login.microsoftonline.com/` | the sign-in address of Entra ID (a national cloud, a test)  |
+| `apiVersion`                     | `API_VERSION`                       | `2025-09-01`                         | the version of the Email API                                |
+| `from`                           | `FROM`                              | none                                 | the sender of the messages that give none                   |
+| `userEngagementTrackingDisabled` | `USER_ENGAGEMENT_TRACKING_DISABLED` | the resource's setting               | turn open and click tracking off for the messages           |
+| `connectTimeoutMs`               | `CONNECT_TIMEOUT_MS`                | 10 s                                 | the first Entra ID token, at connect                        |
+| `callTimeoutMs`                  | `CALL_TIMEOUT_MS`                   | 1 minute                             | one send; also the request's limit; `0` for none            |
+
+Give either `connectionString`, or `endpoint` with `tenantId`, `clientId` and `clientSecret`;
+without either the start stops (`leyyo.email.acs.missing-credentials`). Every option but `from`,
+the tracking and the limits is sealed.
+
+## Setting up the resource
+
+1. Create an Email Communication Services resource, add a domain (an Azure managed one, or your
+   own, verified with its SPF and DKIM records) and its sender addresses (`MailFrom`).
+2. Create a Communication Services resource and **connect the domain** to it.
+3. Take its connection string (Keys), or give an Entra ID application a role on the resource that
+   may send (Contributor, or a custom role with the e-mail send action) and use its tenant, id and
+   secret.
+4. Mind the limits of a new resource: an Azure managed domain sends 5 messages a minute and 10 an
+   hour; a custom domain 30 a minute and 100 an hour until Microsoft raises them on request.
+
+## How it sends
+
+- **Authentication**: with the connection string, the policy of `@azure/communication-common` signs
+  every request (`x-ms-date`, `x-ms-content-sha256`,
+  `Authorization: HMAC-SHA256 SignedHeaders=x-ms-date;host;x-ms-content-sha256&Signature=...`).
+  With Entra ID, `oidcClientCredentials` of `@leyyo/http` takes the token (scope
+  `https://communication.azure.com/.default`, kept until a minute before it expires) and a policy
+  writes it as a bearer token; the application then attaches an http-client provider
+  (`@leyyo/http-fetch`) for the token requests.
+- **The pipeline** has only that policy: no retries (`docs/design.md`), no logging, no telemetry.
+  The send's `AbortSignal` and `callTimeoutMs` go on the request. Plain `http:` is allowed only to
+  this machine (`localhost`, `127.0.0.1`: a test server).
+- **Connect**: with the key, no call (ACS has no call every sender may make); with Entra ID, the
+  first token within `connectTimeoutMs` (a wrong tenant, client or secret stops the start). `ping`
+  asks the token provider again with Entra ID, else only checks that the connection is open.
+- **Body**: `senderAddress` (the message's `from`, else the connection's; the address only: ACS
+  takes no sender name in the request, the name is the one configured for the sender address), `content` (`subject`, `plainText`,
+  `html`), `recipients` (`to`, `cc`, `bcc` as `{ address, displayName }`), `replyTo`,
+  `attachments` (`name`, `contentType`, `contentInBase64`, and `contentId` for an inline image,
+  since `2025-09-01`), `headers` (the message's own; ACS's `x-ms-acsemail-*` headers pass through)
+  and `userEngagementTrackingDisabled`. An attachment without a type is sent as
+  `application/octet-stream`, which ACS may refuse: ACS takes only the media types of its list. A
+  message to `cc` or `bcc` only is sent.
+- **Tags**: ACS has none; they are dropped.
+- **Refused before the call** (`EmailInvalidError`): more than 50 recipients in all (`field: 'to'`,
+  `EMAIL_ACS_MAX_RECIPIENTS`), more than 7.5 MB of files (`field: 'attachments'`,
+  `EMAIL_ACS_MAX_ATTACHMENT_BYTES`: the request is at most 10 MB, base64 makes the files a third
+  larger).
+- **Answer**: `202` with `{ id, status: 'Running' }` and `Operation-Location`. The `messageId` is
+  the **id of the send's operation** (`id`, else the last part of `Operation-Location`), not the
+  Internet message id. **The driver never polls the operation**: the delivery is followed in Azure
+  Monitor or Event Grid (by that id), and every poll would count against the resource's status
+  limit. Every recipient is `accepted`.
+
+## Errors
+
+ACS's `error.code` (or `x-ms-error-code`) first, then the status (`classOfStatus` of the base):
+
+| ACS / Entra ID                                                                                                                   | Error                      |
+| -------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| A refused token request of Entra ID; `Denied`, `Unauthorized`, `Forbidden`, `InvalidSenderUserName`, `DomainNotLinked`; 401, 403 | `EmailAuthenticationError` |
+| `TooManyRequests`; 429                                                                                                           | `EmailQuotaError`          |
+| another 4xx (`BadRequest`, a refused attachment, a duplicate content id, ...)                                                    | `EmailRejectedError`       |
+| `ServiceUnavailable`; 502, 503; ACS or Entra ID not reached                                                                      | `EmailUnavailableError`    |
+| `InternalServerError`; another 5xx; a 202 without an id; a token answer without `access_token`                                   | `EmailProviderError`       |
+| 408, 504; the request's, the call's or the connect's time limit                                                                  | `EmailTimeoutError`        |
+
+Relied on: [Email - Send](https://learn.microsoft.com/rest/api/communication/email/email/send)
+(`2025-09-01`: the body, `contentId`, the `202` and `Operation-Location`, the error answer),
+[custom headers](https://learn.microsoft.com/azure/communication-services/concepts/email/email-headers),
+[service limits](https://learn.microsoft.com/azure/communication-services/concepts/service-limits)
+(50 recipients, 10 MB, the rates), the code of `@azure/communication-common` (the HMAC policy) and
+of `@azure/communication-email` 1.1 (its `beginSend` always polls once), read 2026-11-21. The
+error codes beyond the statuses are not listed by Microsoft; those in the table are the ones
+seen in its samples.
+
+## Tests
+
+`emailSuite` and the driver's own checks run against fakes of the Email API and of Entra ID's
+token endpoint on local HTTP servers (`vitestKit.useHttpServer` of `@leyyo/test`); the fake checks
+the HMAC-SHA256 signature again apart from the driver's code. No test reaches the network.
+
+`test/live.test.ts` sends one real message through ACS when these are set, and is skipped
+otherwise:
+
+```sh
+EMAIL_ACS_CONNECTION_STRING="endpoint=https://<resource>.communication.azure.com/;accesskey=<key>" \
+EMAIL_ACS_FROM=<a sender address of a connected domain> \
+EMAIL_ACS_TEST_TO=<the recipient> \
+npx vitest run test/live.test.ts
+```
+
+With Entra ID, `EMAIL_ACS_ENDPOINT`, `EMAIL_ACS_TENANT_ID`, `EMAIL_ACS_CLIENT_ID` and
+`EMAIL_ACS_CLIENT_SECRET` instead of the connection string. Run it in `workspaces/acs`. It prints
+neither the key nor the addresses.

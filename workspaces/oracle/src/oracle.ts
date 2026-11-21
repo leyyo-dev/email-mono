@@ -1,0 +1,202 @@
+import type { HookSet } from '@leyyo/core';
+import {
+  EmailAuthenticationError,
+  EmailBase,
+  EmailProviderError,
+  EmailQuotaError,
+  EmailRejectedError,
+  EmailSetup,
+  EmailTimeoutError,
+  EmailUnavailableError,
+  type EmailErrorClass,
+  type EmailHook,
+  type EmailSent,
+  type EmailSettings,
+  type WireAddress,
+  type WireEmail,
+} from '@leyyo/email';
+import MailComposer from 'nodemailer/lib/mail-composer';
+import common from 'oci-common';
+import { EmailDPClient, requests } from 'oci-emaildataplane';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { EmailOracleConfig, type EmailOracleOptions } from './config/oracle.config.ts';
+
+/** The setup of `EmailOracle`: `.configure(...)`, `.attach()`. */
+export class EmailOracleSetup extends EmailSetup<EmailOracle, EmailOracleOptions> {}
+
+/** OCI's error codes (`serviceCode` of `OciError`) that say more than the status. */
+const CODES: Readonly<Record<string, EmailErrorClass>> = {
+  NotAuthenticated: EmailAuthenticationError,
+  NotAuthorizedOrNotFound: EmailAuthenticationError,
+  RelatedResourceNotAuthorizedOrNotFound: EmailAuthenticationError,
+  NotAuthorized: EmailAuthenticationError,
+  TooManyRequests: EmailQuotaError,
+  LimitExceeded: EmailQuotaError,
+  InvalidParameter: EmailRejectedError,
+  MissingParameter: EmailRejectedError,
+  InternalServerError: EmailProviderError,
+  ServiceUnavailable: EmailUnavailableError,
+};
+
+/**
+ * Oracle Cloud (OCI) Email Delivery over `SubmitRawEmail` of its HTTPS submission API, through the
+ * OCI SDK (`oci-emaildataplane`): every request is signed with the user's API signing key (OCI's
+ * request signature in the `Authorization` header), which `HttpClient` of `@leyyo/http` does not
+ * let a caller write (`docs/design.md`). `EmailOracle.configure(EMAIL_ORACLE_CONFIG)` reads
+ * `EMAIL_ORACLE_*`, `.configure({ tenancyId, userId, fingerprint, privateKey, region,
+ * compartmentId, from })` takes the options.
+ *
+ * The message is MIME written by nodemailer's `MailComposer` (every field: copies, reply-to,
+ * headers, files, inline images); the envelope's recipients go apart, so `bcc` shows in no
+ * header. The SDK tries once and has no circuit breaker here; the send's `AbortSignal` reaches its
+ * `fetch`. Tags are dropped (OCI has none). Opening makes no call.
+ */
+export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
+  /** The signal of the send on its way, for the fetch options of the SDK. */
+  private readonly _signal = new AsyncLocalStorage<AbortSignal>();
+  private _compartmentId = '';
+
+  /** The setup of an OCI Email Delivery connection; `main` without a name. */
+  static create(name?: string): EmailOracleSetup {
+    return new EmailOracleSetup(
+      name,
+      (settings, n, _library, hooks) => new EmailOracle(n, settings, hooks),
+      EmailOracleConfig,
+    );
+  }
+
+  protected constructor(
+    name: string,
+    settings: EmailSettings<EmailOracleOptions, EmailOracleOptions>,
+    hooks: HookSet<EmailHook> | undefined,
+  ) {
+    super('oracle', name, settings, undefined, hooks);
+  }
+
+  /** Creates the SDK's client; makes no call (a policy allowing only to send reads nothing). */
+  protected open(): Promise<EmailDPClient> {
+    const options = this.resolved();
+    const provider = new common.SimpleAuthenticationDetailsProvider(
+      options.tenancyId,
+      options.userId,
+      options.fingerprint,
+      // An environment variable holds the line breaks of the key file as `\n`.
+      options.privateKey.replace(/\\n/g, '\n'),
+      options.passphrase ?? null,
+    );
+    const signal = this._signal;
+    const client = new EmailDPClient(
+      { authenticationDetailsProvider: provider },
+      {
+        // A send that failed may have been delivered: sending again is the caller's choice.
+        retryConfiguration: { terminationStrategy: new common.MaxAttemptsTerminationStrategy(1) },
+        // The connection's state is the base's; no second breaker of the SDK.
+        circuitBreaker: new common.CircuitBreaker({ disableClientCircuitBreaker: true }),
+        // The SDK merges these into the options of every fetch: the signal of the send on its way.
+        httpOptions: {
+          get signal(): AbortSignal | undefined {
+            return signal.getStore();
+          },
+        },
+      },
+    );
+    client.regionId = options.region;
+    if (options.endpoint !== undefined) {
+      client.endpoint = options.endpoint;
+    }
+    this._compartmentId = options.compartmentId;
+    return Promise.resolve(client);
+  }
+
+  protected disconnect(native: EmailDPClient): Promise<void> {
+    native.close();
+    return Promise.resolve();
+  }
+
+  protected async deliver(
+    native: EmailDPClient,
+    wire: WireEmail,
+    signal: AbortSignal,
+  ): Promise<EmailSent> {
+    // The SDK signs only a string or a stream body; nodemailer's MIME is 7-bit ASCII.
+    const raw = (await this._mimeOf(wire)).toString('utf8');
+    const request: requests.SubmitRawEmailRequest = {
+      contentType: requests.SubmitRawEmailRequest.ContentType.MessageRfc822,
+      compartmentId: this._compartmentId,
+      sender: wire.from.address,
+      recipients: [...wire.recipients],
+      rawMessage: raw,
+      contentLength: Buffer.byteLength(raw),
+    };
+    const { emailRawSubmittedResponse: answer } = await this._signal.run(signal, () =>
+      native.submitRawEmail(request),
+    );
+    const id = answer.envelopeId;
+    if (typeof id !== 'string' || id === '') {
+      throw new EmailProviderError({ connection: this.name, op: 'send' });
+    }
+    const suppressed = new Set(
+      (Array.isArray(answer.suppressedRecipients) ? answer.suppressedRecipients : []).map((a) =>
+        a.toLowerCase(),
+      ),
+    );
+    return {
+      messageId: id,
+      accepted: wire.recipients.filter((a) => !suppressed.has(a.toLowerCase())),
+    };
+  }
+
+  protected errorClassOf(e: unknown): EmailErrorClass | undefined {
+    if (typeof e !== 'object' || e === null) {
+      return undefined;
+    }
+    // The signal of the send ran out.
+    if ('name' in e && (e.name === 'AbortError' || e.name === 'TimeoutError')) {
+      return EmailTimeoutError;
+    }
+    if ('statusCode' in e && typeof e.statusCode === 'number') {
+      const code = 'serviceCode' in e && typeof e.serviceCode === 'string' ? e.serviceCode : '';
+      return CODES[code] ?? this.classOfStatus(e.statusCode);
+    }
+    return this._noAnswerClassOf(e);
+  }
+
+  /**
+   * The class of an error of a request that got no answer: the SDK hands on a plain object with
+   * the message of `fetch`'s error only.
+   */
+  private _noAnswerClassOf(e: object): EmailErrorClass | undefined {
+    if ('requestEndpoint' in e) {
+      const message = 'message' in e && typeof e.message === 'string' ? e.message : '';
+      return /abort|timeout|timed out/i.test(message) ? EmailTimeoutError : EmailUnavailableError;
+    }
+    const cause = 'cause' in e ? e.cause : undefined;
+    const code =
+      typeof cause === 'object' && cause !== null && 'code' in cause ? cause.code : undefined;
+    return this.isNetworkCode(code) ? EmailUnavailableError : undefined;
+  }
+
+  /** The message as MIME, written by nodemailer's `MailComposer`; `Bcc` only in the envelope. */
+  private _mimeOf(wire: WireEmail): Promise<Buffer> {
+    const mailbox = (a: WireAddress): string | { name: string; address: string } =>
+      a.name === undefined ? a.address : { name: a.name, address: a.address };
+    return new MailComposer({
+      from: mailbox(wire.from),
+      ...(wire.to.length === 0 ? {} : { to: wire.to.map(mailbox) }),
+      ...(wire.cc.length === 0 ? {} : { cc: wire.cc.map(mailbox) }),
+      ...(wire.replyTo === undefined ? {} : { replyTo: mailbox(wire.replyTo) }),
+      subject: wire.subject,
+      ...(wire.text === undefined ? {} : { text: wire.text }),
+      ...(wire.html === undefined ? {} : { html: wire.html }),
+      attachments: wire.attachments.map((a) => ({
+        filename: a.filename,
+        content: Buffer.from(a.content),
+        ...(a.contentType === undefined ? {} : { contentType: a.contentType }),
+        ...(a.contentId === undefined ? {} : { cid: a.contentId }),
+      })),
+      headers: { ...wire.headers },
+    })
+      .compile()
+      .build();
+  }
+}

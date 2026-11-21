@@ -90,6 +90,34 @@ the three timeouts). `nodemailer` is re-exported: the only copy of the process.
   send fails with `EmailTimeoutError` and nodemailer's `socketTimeout` (the same limit) ends the
   silent socket.
 
+## Clouds reached by SMTP
+
+A cloud whose e-mail service has no HTTP API is reached by SMTP with this driver (Huawei Cloud; the
+clouds without any are listed in `docs/todo.md`), as is a feature an API driver refuses (copies and
+files of Alibaba DirectMail). Oracle Cloud has both (`@leyyo/email-oracle`).
+
+| Service                           | `host`                                                                                           | `port`, `secure`                                     | `user`, `password`                                                                |
+| --------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Oracle Cloud (OCI) Email Delivery | `smtp.email.<region>.oci.oraclecloud.com` (the console's Configuration page shows it)            | `587` (STARTTLS, recommended) or `25`; `465`, `true` | the SMTP credentials of an IAM user (two at most per user, valid in every region) |
+| Huawei Cloud KooMessage (Email)   | `sg-smtp.koomessage.7k2k1.cn`                                                                    | `465`, `true`; `587` (STARTTLS)                      | the SMTP account and password KooMessage's staff give with the e-mail service     |
+| Alibaba Cloud DirectMail          | `smtpdm-ap-southeast-1.aliyuncs.com` (Singapore), `smtpdm-eu-central-1.aliyuncs.com` (Frankfurt) | `465`, `true`; `80` (port 25 is closed on ECS)       | the sender address and the SMTP password set for it in DirectMail                 |
+
+- **Oracle**: the `from` of every message is an **approved sender** of the region (an address of
+  the compartment); another one is refused, and repeated refusals throttle the IP. OCI's HTTPS
+  submission API is driven by `@leyyo/email-oracle`; SMTP stays for what has no API key.
+- **Huawei Cloud** has no public HTTP API for sending e-mail (`docs/design.md`); KooMessage's
+  e-mail is sent from its console or by SMTP. `MAIL FROM` must be the address registered in the
+  console, and Huawei advises one recipient per message.
+- **Alibaba**: the hosts are the SMTP hosts of DirectMail's regions; the sender address must be
+  configured in the same region.
+
+Relied on: Oracle's [SMTP connection](https://docs.oracle.com/en-us/iaas/Content/Email/Reference/gettingstarted_topic-Configure_the_SMTP_connection.htm),
+[troubleshooting](https://docs.oracle.com/en-us/iaas/Content/Email/Concepts/troubleshooting.htm)
+and [MailKit](https://docs.oracle.com/en-us/iaas/Content/Email/Reference/mailkit.htm) pages,
+Alibaba's [SMTP service endpoints](https://www.alibabacloud.com/help/en/direct-mail/smtp-endpoints),
+and the SMTP usage pages of Huawei's KooMessage user guide, read 2026-11-21; Huawei's pages could
+not be opened that day, so its host and ports come from the search results that quote them.
+
 ## Errors
 
 | nodemailer                                                  | Error                      |

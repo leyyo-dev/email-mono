@@ -7,20 +7,28 @@ metrics and mapped errors. Decided 2026-11-21.
 
 ## Packages
 
-| Folder                 | Package                  | Class            | Library                 | State |
-| ---------------------- | ------------------------ | ---------------- | ----------------------- | ----- |
-| `workspaces/base`      | `@leyyo/email`           | `EmailBase`      | none                    | built |
-| `workspaces/smtp`      | `@leyyo/email-smtp`      | `EmailSmtp`      | `nodemailer`            | built |
-| `workspaces/resend`    | `@leyyo/email-resend`    | `EmailResend`    | `HttpClient` (no SDK)   | built |
-| `workspaces/sendgrid`  | `@leyyo/email-sendgrid`  | `EmailSendgrid`  | `HttpClient` (no SDK)   | built |
-| `workspaces/postmark`  | `@leyyo/email-postmark`  | `EmailPostmark`  | `HttpClient` (no SDK)   | built |
-| `workspaces/mailgun`   | `@leyyo/email-mailgun`   | `EmailMailgun`   | `HttpClient` (no SDK)   | built |
-| `workspaces/brevo`     | `@leyyo/email-brevo`     | `EmailBrevo`     | `HttpClient` (no SDK)   | built |
-| `workspaces/mailjet`   | `@leyyo/email-mailjet`   | `EmailMailjet`   | `HttpClient` (no SDK)   | built |
-| `workspaces/sparkpost` | `@leyyo/email-sparkpost` | `EmailSparkpost` | `HttpClient` (no SDK)   | built |
-| `workspaces/mailtrap`  | `@leyyo/email-mailtrap`  | `EmailMailtrap`  | `HttpClient` (no SDK)   | built |
-| `workspaces/ses`       | `@leyyo/email-ses`       | `EmailSes`       | `@aws-sdk/client-sesv2` | built |
-| `workspaces/azure`     | `@leyyo/email-azure`     | `EmailAzure`     | `HttpClient` (no SDK)   | built |
+| Folder                  | Package                   | Class             | Library                                   | State |
+| ----------------------- | ------------------------- | ----------------- | ----------------------------------------- | ----- |
+| `workspaces/base`       | `@leyyo/email`            | `EmailBase`       | none                                      | built |
+| `workspaces/smtp`       | `@leyyo/email-smtp`       | `EmailSmtp`       | `nodemailer`                              | built |
+| `workspaces/resend`     | `@leyyo/email-resend`     | `EmailResend`     | `HttpClient` (no SDK)                     | built |
+| `workspaces/sendgrid`   | `@leyyo/email-sendgrid`   | `EmailSendgrid`   | `HttpClient` (no SDK)                     | built |
+| `workspaces/postmark`   | `@leyyo/email-postmark`   | `EmailPostmark`   | `HttpClient` (no SDK)                     | built |
+| `workspaces/mailgun`    | `@leyyo/email-mailgun`    | `EmailMailgun`    | `HttpClient` (no SDK)                     | built |
+| `workspaces/brevo`      | `@leyyo/email-brevo`      | `EmailBrevo`      | `HttpClient` (no SDK)                     | built |
+| `workspaces/mailjet`    | `@leyyo/email-mailjet`    | `EmailMailjet`    | `HttpClient` (no SDK)                     | built |
+| `workspaces/sparkpost`  | `@leyyo/email-sparkpost`  | `EmailSparkpost`  | `HttpClient` (no SDK)                     | built |
+| `workspaces/mailtrap`   | `@leyyo/email-mailtrap`   | `EmailMailtrap`   | `HttpClient` (no SDK)                     | built |
+| `workspaces/ses`        | `@leyyo/email-ses`        | `EmailSes`        | `@aws-sdk/client-sesv2`                   | built |
+| `workspaces/azure`      | `@leyyo/email-azure`      | `EmailAzure`      | `HttpClient` (no SDK)                     | built |
+| `workspaces/yandex`     | `@leyyo/email-yandex`     | `EmailYandex`     | `@leyyo/email-ses` (AWS SDK)              | built |
+| `workspaces/gmail`      | `@leyyo/email-gmail`      | `EmailGmail`      | `HttpClient`, `nodemailer` (MIME)         | built |
+| `workspaces/alibaba`    | `@leyyo/email-alibaba`    | `EmailAlibaba`    | `HttpClient` (no SDK)                     | built |
+| `workspaces/tencent`    | `@leyyo/email-tencent`    | `EmailTencent`    | `tencentcloud-sdk-nodejs-ses`             | built |
+| `workspaces/acs`        | `@leyyo/email-acs`        | `EmailAcs`        | `@azure/core-rest-pipeline`               | built |
+| `workspaces/scaleway`   | `@leyyo/email-scaleway`   | `EmailScaleway`   | `HttpClient` (no SDK)                     | built |
+| `workspaces/cloudflare` | `@leyyo/email-cloudflare` | `EmailCloudflare` | `HttpClient` (no SDK)                     | built |
+| `workspaces/oracle`     | `@leyyo/email-oracle`     | `EmailOracle`     | `oci-emaildataplane`, `nodemailer` (MIME) | built |
 
 ## The base
 
@@ -125,6 +133,93 @@ metrics and mapped errors. Decided 2026-11-21.
     and one app registration serves the mailboxes its access policy allows; refusing another `from`
     would only force one connection per mailbox. What the app may reach is the tenant's
     application access policy, not the driver's.
+
+14. **The clouds' e-mail services** (2026-11-21): Google Workspace (Gmail API), Yandex Cloud
+    Postbox, Alibaba Cloud DirectMail, Tencent Cloud SES and Azure Communication Services Email are
+    drivers of their own, each mapping what its API has (copies, files, reply-to, headers, tags,
+    regions) and refusing before the call what it has not (`EmailInvalidError` with the `field`).
+    `emailSuite` takes the fields a driver refuses (`refuses`): its full message leaves them out,
+    and a test checks that each one is refused.
+15. **`Authorization` of `HttpClient`** (2026-11-21): `HttpClient` of `@leyyo/http` 2.0 writes
+    `Authorization` itself, only as `Bearer` of its `tokenProvider` or `Basic` of `basicAuth`; a
+    request or client header named `Authorization` is a developer error
+    (`leyyo.http.client.reserved-header`), and neither provider sees the request (its method, path
+    or body). An API that signs each request in that header (Tencent's TC3-HMAC-SHA256, ACS's
+    HMAC-SHA256 of the access key, Alibaba's ACS3-HMAC-SHA256, AWS's SigV4, OCI's signature)
+    cannot go through it. So:
+    - a signature that can go elsewhere goes there: Alibaba's RPC signature (version 1.0) is a
+      parameter, so DirectMail stays on `HttpClient`;
+    - a bearer token goes through `tokenProvider`: Gmail (a JWT exchanged for a token), Graph;
+    - a signature that needs the header takes the vendor's HTTP layer, as SES took the AWS SDK:
+      Tencent the Tencent Cloud SDK, ACS the pipeline of the Azure SDK, Oracle the OCI SDK.
+      A request signer of `HttpClient` (a hook that gets the method, the URL, the headers and the body
+      and returns the headers to add) would bring Tencent, ACS and the others back to it; that is a
+      change of leyyo/http-mono.
+16. **Gmail: one token per sending mailbox** (2026-11-21): domain-wide delegation makes a token
+    for one mailbox (`sub` of the JWT), so the driver keeps one per mailbox; the token provider of
+    the one Gmail client reads the mailbox of the send on its way from an `AsyncLocalStorage`.
+    The JWT is signed with `node:crypto` (RS256), no Google library; the MIME is nodemailer's
+    `MailComposer` (`nodemailer` a dependency of `@leyyo/email-gmail`), its `Bcc` header kept,
+    since Gmail sends to it and removes it. The sender is the mailbox of the URL, as with Graph
+    (decision 13). The message goes base64url in `raw` of `messages/send`; the media upload
+    (`/upload/...`, `message/rfc822`, up to 35 MB) is not used.
+17. **Yandex Postbox extends the SES driver** (2026-11-21): Postbox speaks the SES v2 API with
+    SigV4, so `EmailYandex extends EmailSes` with Postbox's address and region filled in
+    (`resolved()`), the static key required, and its `deliver` refusing what Postbox's `SendEmail`
+    does not take (a reply-to address, `Content-Disposition` and `Return-Path` headers, an inline
+    file without HTML) and dropping the tags. `EmailSes`'s constructor takes the `tech` for it; the
+    options keep the shape of `EmailSesOptions` (the keys optional in the type, checked when the
+    connection opens: `leyyo.email.yandex.missing-key`), since the static `create` of a subclass
+    must fit the parent's.
+18. **Alibaba DirectMail over the RPC signature** (2026-11-21): `SingleSendMail` with the
+    signature version 1.0 (HMAC-SHA1) in the form body, through `HttpClient`. The API has no `cc`
+    and no files (only Alibaba's new SDKs upload them), at most 2 `bcc`, 100 `to`, 10 headers
+    (`List-Unsubscribe`, `X-User-*`), so the rest is refused; SMTP covers it. The id is `EnvId`
+    (the sending in DirectMail's records), `RequestId` without it.
+19. **Tencent Cloud SES through its SDK** (2026-11-21): TC3-HMAC-SHA256 needs the `Authorization`
+    header (decision 15). Its older HmacSHA256 signature in the form body would fit `HttpClient`,
+    but Tencent limits such a request to 1 MB (TC3: 10 MB), which would cut the 4 MB of files SES
+    takes; so the SDK, with `reqTimeout` and the send's `signal`. Tencent sends templates by
+    default; `Simple` content (this driver's) is open only to accounts Tencent configured for it.
+20. **ACS over the Azure SDK's HTTP pipeline, not `@azure/communication-email`** (2026-11-21):
+    the access key signs in `Authorization` (decision 15). `@azure/communication-email` 1.1 sends
+    through a long-running-operation poller whose `beginSend` always reads the operation once after
+    the `202`, a second request against the resource's status limit for every message, and retries
+    by default. The driver sends one `POST emails:send` through `createEmptyPipeline()` of
+    `@azure/core-rest-pipeline` with only the signing policy of `@azure/communication-common` (or a
+    bearer policy with the token of `oidcClientCredentials`), and returns the operation's id
+    without polling. API version `2025-09-01`, the first GA with `contentId` of an attachment.
+21. **Huawei Cloud has no e-mail API** (2026-11-21): its catalog of APIs (the generated SDKs,
+    `huaweicloud-sdk-go-v3` `services/koomessage`) has none that sends an e-mail: KooMessage's APIs
+    send intelligent messages, SMS and video messages; its e-mail is sent from the console or by
+    SMTP (`sg-smtp.koomessage.7k2k1.cn`), and Simple Message Notification only mails the
+    subscribers of a topic. No package; SMTP reaches it, as it reaches any cloud with SMTP (the
+    README of `@leyyo/email-smtp`). The clouds without a send API (Huawei, IBM, DigitalOcean,
+    Hetzner, OVHcloud, Akamai) are `np` items of `docs/todo.md` ("Future providers").
+22. **Scaleway Transactional Email over `HttpClient`** (2026-11-21): `POST
+/transactional-email/v1alpha1/regions/{region}/emails` with the secret key in `X-Auth-Token`
+    (`fr-par`, its only region). The reply-to address goes as a `Reply-To` header in
+    `additional_headers` (Scaleway's own example); attachments have no content id, so inline
+    images arrive as ordinary attachments; the API takes 2 MB a message, so more than 1.5 MB of
+    files is refused before the call. The id is the `message_id` of the first email of the answer
+    (Scaleway answers one email per recipient, one Message-ID for all).
+23. **Cloudflare Email Service over `HttpClient`** (2026-11-21): `POST
+accounts/{accountId}/email/sending/send` of the API v4 with the API token as a bearer token
+    (`tokenProvider`). Every field maps (inline images with `disposition: inline` and
+    `content_id`); Cloudflare refuses a whole message with a header outside its list (or `X-...`),
+    so the driver refuses it first, as it does 50 recipients and 18 MiB of files. The recipients in
+    `permanent_bounces` and `suppressed_recipients` are not `accepted`. Email Sending is in public
+    beta (2026-04).
+24. **Oracle OCI Email Delivery through the OCI SDK** (2026-11-21): OCI has an HTTPS submission API
+    (`SubmitEmail`, `SubmitRawEmail` of `20220926`), signed with OCI's request signature in
+    `Authorization` (decision 15), so `oci-emaildataplane`. `SubmitRawEmail` with nodemailer's MIME
+    takes every field (copies, files, inline images, headers; `SubmitEmail` has no files); the
+    envelope's recipients go apart, so `bcc` is in no header. The SDK's retries are off (one
+    attempt) and its circuit breaker too (`disableClientCircuitBreaker`); it has no per-request
+    signal, so its fetch options get a `signal` getter that reads the send's signal from an
+    `AsyncLocalStorage`. The body is the MIME as a string: the SDK signs only a string or a stream.
+    The id is the `envelopeId`; the `suppressedRecipients` are not `accepted`. Authentication is
+    the API signing key of a user (no `~/.oci/config`, no instance principal yet).
 
 ## Drivers
 
@@ -255,3 +350,41 @@ passed on, the provider's own error first and `classOfStatus` after it).
 - Tests: fakes of Entra ID's token endpoint and of Graph on two local HTTP servers;
   `test/live.test.ts` sends one real message when `EMAIL_AZURE_TENANT_ID`, `_CLIENT_ID`,
   `_CLIENT_SECRET`, `_FROM` and `_TEST_TO` are set.
+
+### Clouds (`-yandex`, `-gmail`, `-alibaba`, `-tencent`, `-acs`, 2026-11-21)
+
+- **Yandex Postbox**: `EmailSes` with `https://postbox.cloud.yandex.net` and `ru-central1`; Postbox's
+  errors come as `{ Code, message }` in the body, which the AWS SDK reads as the error's name, so
+  the SES mapping holds. No call at connect.
+- **Gmail**: connect reads the key and takes the token of `from` (none without it); `ping` asks for
+  it again. Token errors of Google (a 4xx: `invalid_grant`, `unauthorized_client`, `access_denied`)
+  are authentication; Gmail's errors by `error.errors[0].reason`, then `error.status`, then the
+  status, so a 403 `rateLimitExceeded` is a quota. Tags are dropped (no labels when sending).
+- **Alibaba**: no call at connect. `FromAlias` is the sender's name (15 characters at most),
+  `ReplyToAddress=false` with the message's `ReplyAddress`, the first tag as `TagName`, the headers
+  as JSON. Codes by their start: `InvalidAccessKeyId`, `SignatureDoesNotMatch`, `Forbidden`,
+  `InvalidMailAddress.NotFound` (an unconfigured sender) authentication, `Throttling` quota,
+  `ServiceUnavailable` unavailable, `InternalError` provider. The exported addresses: Hangzhou,
+  Singapore, Frankfurt.
+- **Tencent**: no call at connect. Addresses without names (Tencent takes none), an address of `to`
+  left out of `Bcc`, base64 bodies, headers as JSON in `SmtpHeaders`, inline files as ordinary
+  attachments, tags dropped; 50 `to`, 20 `cc`, 20 `bcc`, 10 files, 4 MB refused before the call.
+  Codes exactly, then by family; the SDK hides the cause of a request with no answer, so the
+  send's signal or the message tells a timeout from an unreachable server.
+- **ACS**: the key or Entra ID; no call at connect with the key, the first token with Entra ID.
+  Plain `http:` only to the loopback (the tests). 50 recipients and 7.5 MB of files refused before
+  the call; tags dropped; the operation's id is the `messageId`.
+- Tests: fakes on local HTTP servers for each (Google's token endpoint verifies the JWT with the
+  public key; Alibaba's and ACS's fakes compute the signature again apart from the drivers); a
+  `test/live.test.ts` per driver sends one real message when its `EMAIL_{DRIVER}_*` and
+  `EMAIL_{DRIVER}_TEST_TO` are set.
+- **Scaleway**: no call at connect; `type` of its errors (`denied_authentication`,
+  `permissions_denied` authentication, `quotas_exceeded` quota, `invalid_arguments` rejected,
+  `transient_state` unavailable), a 404 authentication (another project or region), then the status.
+- **Cloudflare**: no call at connect; `errors[0].code` (10101, 10102, 10103, 10105, 10203, 10207,
+  10000 authentication; 10004 quota; 10001, 10200 to 10202 rejected; 10100 unavailable; 10002,
+  10003 provider), also on a 200 with `success: false`, then the status.
+- **Oracle**: no call at connect; `serviceCode` of `OciError` (`NotAuthenticated`,
+  `NotAuthorizedOrNotFound` authentication, `TooManyRequests`, `LimitExceeded` quota,
+  `InvalidParameter` rejected), then `statusCode`; a request with no answer comes from the SDK as
+  a plain object with the message of `fetch`, unavailable (timeout when it says so).

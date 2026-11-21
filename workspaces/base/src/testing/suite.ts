@@ -18,6 +18,12 @@ import {
 export type EmailSuiteFailure =
   'unavailable' | 'authentication' | 'quota' | 'timeout' | 'rejected' | 'provider';
 
+/**
+ * A field of the suite's full message that a driver may refuse because its provider cannot take
+ * it (DirectMail has no `cc` and no attachments over its API).
+ */
+export type EmailSuiteRefusal = 'cc' | 'bcc' | 'reply-to' | 'attachments' | 'headers';
+
 /** A connected e-mail connection for the suite, with what the suite may do with it. */
 export interface EmailSuiteTarget {
   /** The connection, open. The suite closes it at the end. */
@@ -39,6 +45,12 @@ export interface EmailSuiteTarget {
    * the suite only checks the error of an invalid message.
    */
   readonly deliveries?: () => number;
+  /**
+   * The fields of the suite's full message the driver refuses with `EmailInvalidError` before the
+   * call, as its provider cannot take them: the full message leaves them out, and the suite checks
+   * that each one is refused with its `field`. None when missing.
+   */
+  readonly refuses?: readonly EmailSuiteRefusal[];
   /** Removes what the suite left behind, after the connection was closed. */
   readonly dispose?: () => Promise<void>;
 }
@@ -78,20 +90,52 @@ export function emailSuite(file: number, create: EmailSuiteFactory): void {
     return target;
   };
 
-  /** A message of the suite to the three recipients, with `extra` over it. */
+  /** The fields of the full message the driver refuses. */
+  const refused = (): readonly EmailSuiteRefusal[] => opened().refuses ?? [];
+
+  /**
+   * A message of the suite to the three recipients, with `extra` over it; without the copies the
+   * driver refuses.
+   */
   const message = (extra: Partial<EmailMessage> = {}): EmailMessage => {
     const { recipients = RECIPIENTS, from } = opened();
     const [to, cc, bcc] = recipients;
     return {
       ...(from === undefined ? {} : { from }),
       to: { address: to, name: 'Zofia Wójcik' },
-      cc: `Lars Østergaard <${cc}>`,
-      bcc: [bcc],
+      ...(refused().includes('cc') ? {} : { cc: `Lars Østergaard <${cc}>` }),
+      ...(refused().includes('bcc') ? {} : { bcc: [bcc] }),
       subject: 'Your rental is ready',
       text: 'Your bike waits at the branch.',
       ...extra,
     };
   };
+
+  /** Every field of the full message, the refused ones included. */
+  const full = (): Partial<EmailMessage> => {
+    const [, cc, bcc] = opened().recipients ?? RECIPIENTS;
+    return {
+      cc: `Lars Østergaard <${cc}>`,
+      bcc: [bcc],
+      replyTo: 'Velo Support <support@velo.example>',
+      html: '<p>Your bike waits at the <b>branch</b>.</p><img src="cid:logo">',
+      attachments: [
+        { filename: 'rental.txt', content: 'Rental R-1001', contentType: 'text/plain' },
+        {
+          filename: 'logo.png',
+          content: new Uint8Array([137, 80, 78, 71]),
+          contentType: 'image/png',
+          contentId: 'logo',
+        },
+      ],
+      headers: { 'X-Rental-Id': 'R-1001' },
+      tags: ['rental'],
+    };
+  };
+
+  /** The key of a refused field in a message. */
+  const keyOf = (field: EmailSuiteRefusal): keyof EmailMessage =>
+    field === 'reply-to' ? 'replyTo' : field;
 
   beforeAll(async () => {
     target = await create();
@@ -108,27 +152,21 @@ export function emailSuite(file: number, create: EmailSuiteFactory): void {
   describe(`[${n}.1] send`, () => {
     test(`[${n}.1.1] sends every field and answers an id and the accepted addresses`, async () => {
       const { email, recipients = RECIPIENTS } = opened();
-      const sent = await email.send(
-        message({
-          replyTo: 'Velo Support <support@velo.example>',
-          html: '<p>Your bike waits at the <b>branch</b>.</p><img src="cid:logo">',
-          attachments: [
-            { filename: 'rental.txt', content: 'Rental R-1001', contentType: 'text/plain' },
-            {
-              filename: 'logo.png',
-              content: new Uint8Array([137, 80, 78, 71]),
-              contentType: 'image/png',
-              contentId: 'logo',
-            },
-          ],
-          headers: { 'X-Rental-Id': 'R-1001' },
-          tags: ['rental'],
-        }),
-      );
+      const left = new Set(refused().map((f) => keyOf(f)));
+      const fields = Object.fromEntries(
+        Object.entries(full()).filter(([key]) => !left.has(key as keyof EmailMessage)),
+      ) as Partial<EmailMessage>;
+      const sent = await email.send(message(fields));
       assert.equal(typeof sent.messageId, 'string');
       assert.notEqual(sent.messageId, '');
-      // Addresses only, their domains in lower case.
-      const lower = recipients.map((r) => r.replace(/@.*$/, (d) => d.toLowerCase()));
+      // Addresses only, their domains in lower case; the refused copies are not sent.
+      const [to, cc, bcc] = recipients;
+      const expected = [
+        to,
+        ...(refused().includes('cc') ? [] : [cc]),
+        ...(refused().includes('bcc') ? [] : [bcc]),
+      ];
+      const lower = expected.map((r) => r.replace(/@.*$/, (d) => d.toLowerCase()));
       testMatch.same([...sent.accepted].sort(), [...lower].sort());
     });
 
@@ -144,6 +182,19 @@ export function emailSuite(file: number, create: EmailSuiteFactory): void {
         html: '<p>Hello</p>',
       });
       assert.notEqual(html.messageId, '');
+    });
+
+    test(`[${n}.1.3] refuses the fields its provider cannot take, before the call`, async () => {
+      const { email, deliveries } = opened();
+      const before = deliveries?.();
+      const fields = full();
+      for (const field of refused()) {
+        const key = keyOf(field);
+        const e = await testTool.rejectionOf(email.send(message({ [key]: fields[key] })));
+        assert.ok(e instanceof EmailInvalidError, `${field}: ${String(e)}`);
+        assert.equal(e.params['field'], field);
+      }
+      assert.equal(deliveries?.(), before);
     });
   });
 

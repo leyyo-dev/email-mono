@@ -31,10 +31,15 @@ package's `src/namespace.ts` (`FQN.of('X')`, prefix `leyyo.email`), made with `l
 - HTTP providers are called through `HttpClient` of `@leyyo/http` (`shouldSendCorrelationId`,
   `shouldPropagate` and `shouldSendToken` off but for the provider's own key), never through the
   provider's SDK; `classOfStatus(status)` of the base maps the statuses after the provider's own
-  error names. SMTP is nodemailer, installed and re-exported by its driver only. Amazon SES is the
-  one exception to "no SDK": its API needs SigV4 signing and AWS's credential chain, so
-  `@leyyo/email-ses` uses `@aws-sdk/client-sesv2` (one attempt, the `AbortSignal` passed on) and
-  is tested through the SDK's `endpoint` against a fake on a local HTTP server.
+  error names. SMTP is nodemailer, installed and re-exported by its driver only (the Gmail and
+  Oracle drivers use its `MailComposer` for MIME). A provider whose API signs every request in the
+  `Authorization` header, which `HttpClient` does not let a caller write, uses the vendor's HTTP
+  layer instead (`docs/design.md` decision 15): Amazon SES and Yandex Postbox the AWS SDK (SigV4,
+  AWS's credential chain), Tencent Cloud its SDK (TC3), ACS the pipeline of the Azure SDK (its
+  access key), Oracle the OCI SDK; always one attempt, the `AbortSignal` passed on, tested through
+  the SDK's endpoint against a fake on a local HTTP server. A signature that can go elsewhere
+  (Alibaba's RPC signature in the form body) and a bearer token (`tokenProvider`) stay on
+  `HttpClient`.
 - A provider whose domain or account lives in one region (Mailgun, SparkPost) is reached through
   `baseUrl`; the package exports the address of each region (`EMAIL_{DRIVER}_EU_BASE_URL`).
 - A driver maps every error of its library in `errorClassOf`, also an error of the platform
@@ -64,7 +69,11 @@ package's `src/namespace.ts` (`FQN.of('X')`, prefix `leyyo.email`), made with `l
 - The base ships `EmailMemory` (`prv.6.8`, `prv.6.11`) and `emailSuite` under its `/testing`
   export. Every driver runs `emailSuite` against its own connection: a fake of its library or an
   in-process server for the tests without an account, the real provider when its keys
-  (`EMAIL_{DRIVER}_*`, `dsr.7.1`) are set, skipped otherwise. A driver whose provider has a
+  (`EMAIL_{DRIVER}_*`, `dsr.7.1`) are set, skipped otherwise. A driver whose provider cannot take
+  a field of the suite's full message (DirectMail's `cc`) gives it in `refuses`; the suite then
+  checks that the field is refused with `EmailInvalidError` before the call. The live test of a
+  driver is `test/live.test.ts`, run when its keys and `EMAIL_{DRIVER}_TEST_TO` are set; it prints
+  no value. A driver whose provider has a
   sandbox mode (a test key, a sandbox domain) uses it there.
 - SMTP drivers test against an in-process `smtp-server` on a free local port; HTTP drivers against
   a fake of the provider's API on a local HTTP server (`vitestKit.useHttpServer` of `@leyyo/test`)

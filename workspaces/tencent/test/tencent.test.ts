@@ -1,0 +1,255 @@
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { config, envSource, registry, Sealed } from '@leyyo/core';
+import { testMatch, testTool } from '@leyyo/core/testing';
+import {
+  EmailAuthenticationError,
+  EmailInvalidError,
+  EmailProviderError,
+  EmailQuotaError,
+  EmailRejectedError,
+  EmailTimeoutError,
+  EmailUnavailableError,
+  emails,
+  type EmailErrorClass,
+  type EmailMessage,
+} from '@leyyo/email';
+import {
+  EMAIL_TENCENT_CONFIG,
+  EMAIL_TENCENT_ENDPOINT,
+  EMAIL_TENCENT_INTL_ENDPOINT,
+  EMAIL_TENCENT_MAX_ATTACHMENT_BYTES,
+  EmailTencent,
+  EmailTencentConfig,
+  type EmailTencentOptions,
+} from '@leyyo/email-tencent';
+import { useFakeApi } from './fake-api.ts';
+import { errorOf, KEYS, sentOf } from './tencent-api.ts';
+
+const api = useFakeApi(() => sentOf(api.delivered));
+
+afterEach(() => {
+  emails.$testReset();
+  config.$testReset();
+  vi.unstubAllEnvs();
+  api.next.length = 0;
+});
+
+/** A Tencent connection to the fake, open. */
+async function connected(extra: Partial<EmailTencentOptions> = {}): Promise<EmailTencent> {
+  const email = EmailTencent.configure({
+    ...KEYS,
+    region: 'ap-singapore',
+    endpoint: api.url(),
+    from: 'noreply@velo.example',
+    ...extra,
+  }).attach();
+  await email.connect();
+  return email;
+}
+
+const MESSAGE: EmailMessage = {
+  from: 'Velo Rentals <noreply@velo.example>',
+  to: [{ address: 'zofia.wojcik@MAIL.example', name: 'Zofia Wójcik' }, 'ada@mail.example'],
+  cc: 'lars.ostergaard@velo.example',
+  bcc: ['audit@velo.example', 'ada@mail.example'],
+  replyTo: 'Velo Support <support@velo.example>',
+  subject: 'Your rental is ready',
+  text: 'Your bike waits.',
+  html: '<p>Your bike waits.</p><img src="cid:logo">',
+  attachments: [
+    { filename: 'rental.txt', content: 'Rental R-1001', contentType: 'text/plain' },
+    { filename: 'logo.png', content: new Uint8Array([137, 80, 78, 71]), contentId: 'logo' },
+  ],
+  headers: { 'X-Rental-Id': 'R-1001' },
+  tags: ['rental'],
+};
+
+describe('[3.1] the request', () => {
+  test('[3.1.1] signs SendEmail with TC3 and sends simple base64 content', async () => {
+    const before = api.requests().length;
+    const email = await connected({ triggerType: 1, unsubscribe: '0' });
+    // No call at connect.
+    assert.equal(api.requests().length, before);
+    const sent = await email.send(MESSAGE);
+    assert.equal(sent.messageId, `qcloudses-${String(api.delivered)}`);
+    const request = api.requests().at(-1);
+    assert.equal(request?.method, 'POST');
+    assert.equal(request.path, '/');
+    assert.equal(request.headers['x-tc-action'], 'SendEmail');
+    assert.equal(request.headers['x-tc-version'], '2020-10-02');
+    assert.equal(request.headers['x-tc-region'], 'ap-singapore');
+    assert.match(String(request.headers.authorization), /^TC3-HMAC-SHA256 Credential=AKIDvelo\//);
+    testMatch.same(request.body, {
+      FromEmailAddress: 'Velo Rentals <noreply@velo.example>',
+      Subject: 'Your rental is ready',
+      Destination: ['zofia.wojcik@mail.example', 'ada@mail.example'],
+      Cc: ['lars.ostergaard@velo.example'],
+      // An address of Destination is not sent again in Bcc.
+      Bcc: ['audit@velo.example'],
+      ReplyToAddresses: 'support@velo.example',
+      Simple: {
+        Html: Buffer.from('<p>Your bike waits.</p><img src="cid:logo">').toString('base64'),
+        Text: Buffer.from('Your bike waits.').toString('base64'),
+      },
+      Attachments: [
+        { FileName: 'rental.txt', Content: Buffer.from('Rental R-1001').toString('base64') },
+        { FileName: 'logo.png', Content: 'iVBORw==' },
+      ],
+      SmtpHeaders: '{"X-Rental-Id":"R-1001"}',
+      TriggerType: 1,
+      Unsubscribe: '0',
+    });
+  });
+
+  test('[3.1.2] refuses what SendEmail cannot take, before the call', async () => {
+    const email = await connected();
+    const before = api.requests().length;
+    const plain: EmailMessage = { to: 'ada@mail.example', subject: 'Hi', text: 'Hello' };
+    const many = (count: number): string[] =>
+      Array.from({ length: count }, (_v, index) => `user${String(index)}@mail.example`);
+    const cases: [string, EmailMessage][] = [
+      ['to', { ...plain, to: many(51) }],
+      ['cc', { ...plain, cc: many(21) }],
+      ['bcc', { ...plain, bcc: many(21) }],
+      ['from', { ...plain, from: { address: 'noreply@velo.example', name: 'Velo: Rentals' } }],
+      [
+        'attachments',
+        {
+          ...plain,
+          attachments: Array.from({ length: 11 }, (_v, index) => ({
+            filename: `f${String(index)}.txt`,
+            content: 'x',
+          })),
+        },
+      ],
+      [
+        'attachments',
+        {
+          ...plain,
+          attachments: [
+            {
+              filename: 'big.bin',
+              content: new Uint8Array(EMAIL_TENCENT_MAX_ATTACHMENT_BYTES + 1),
+            },
+          ],
+        },
+      ],
+    ];
+    for (const [field, message] of cases) {
+      const e = await testTool.rejectionOf(email.send(message));
+      assert.ok(e instanceof EmailInvalidError, `${field}: ${String(e)}`);
+      assert.equal(e.params['field'], field);
+    }
+    assert.equal(api.requests().length, before);
+  });
+
+  test('[3.1.3] an answer without an id is a provider error', async () => {
+    const email = await connected();
+    api.next.push({ body: { Response: { RequestId: 'req-x' } } });
+    await assert.rejects(
+      email.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hello' }),
+      EmailProviderError,
+    );
+  });
+});
+
+describe('[3.2] errors', () => {
+  test("[3.2.1] Tencent's codes, then their families, then the status", async () => {
+    const email = await connected();
+    const cases: [string, EmailErrorClass][] = [
+      ['AuthFailure.SecretIdNotFound', EmailAuthenticationError],
+      ['UnauthorizedOperation', EmailAuthenticationError],
+      ['FailedOperation.NotAuthenticatedSender', EmailAuthenticationError],
+      ['FailedOperation.WithOutPermission', EmailAuthenticationError],
+      ['FailedOperation.NoAttachPermission', EmailAuthenticationError],
+      ['FailedOperation.ExceedSendLimit', EmailQuotaError],
+      ['FailedOperation.TemporaryBlocked', EmailQuotaError],
+      ['FailedOperation.InsufficientQuota', EmailQuotaError],
+      ['RequestLimitExceeded', EmailQuotaError],
+      ['FailedOperation.EmailAddrInBlacklist', EmailRejectedError],
+      ['FailedOperation.InvalidAttachName', EmailRejectedError],
+      ['InvalidParameterValue.ReceiverEmailInvalid', EmailRejectedError],
+      ['ResourceUnavailable', EmailUnavailableError],
+      ['FailedOperation.SendEmailErr', EmailProviderError],
+      ['InternalError', EmailProviderError],
+    ];
+    for (const [code, cls] of cases) {
+      api.next.push(errorOf(code));
+      const e = await testTool.rejectionOf(email.send(MESSAGE));
+      assert.ok(e instanceof cls, `${code}: ${String(e)}`);
+    }
+    const statuses: [number, EmailErrorClass][] = [
+      [502, EmailUnavailableError],
+      [504, EmailTimeoutError],
+      [500, EmailProviderError],
+    ];
+    for (const [status, cls] of statuses) {
+      api.next.push({ status, body: 'gateway' });
+      const e = await testTool.rejectionOf(email.send(MESSAGE));
+      assert.ok(e instanceof cls, `${String(status)}: ${String(e)}`);
+    }
+  });
+
+  test("[3.2.2] a server nothing listens on, or the SDK's own time limit", async () => {
+    const down = await connected({ endpoint: 'http://127.0.0.1:9' });
+    await assert.rejects(
+      down.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hello' }),
+      EmailUnavailableError,
+    );
+    await down.close();
+    // The SDK's limit (0.3 s) runs out before the call's.
+    const slow = EmailTencent.named('slow')
+      .configure({
+        ...KEYS,
+        region: 'ap-singapore',
+        endpoint: api.url(),
+        from: 'noreply@velo.example',
+        callTimeoutMs: 300,
+      })
+      .attach();
+    await slow.connect();
+    api.next.push('hang');
+    await assert.rejects(
+      slow.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hello' }),
+      EmailTimeoutError,
+    );
+  });
+});
+
+describe('[3.3] package', () => {
+  test('[3.3.1] the config and the addresses', () => {
+    assert.equal(EMAIL_TENCENT_CONFIG, 'leyyo.email.tencent.EmailTencentConfig');
+    assert.equal(EMAIL_TENCENT_ENDPOINT, 'https://ses.tencentcloudapi.com');
+    assert.equal(EMAIL_TENCENT_INTL_ENDPOINT, 'https://ses.intl.tencentcloudapi.com');
+    assert.equal(EMAIL_TENCENT_MAX_ATTACHMENT_BYTES, 4 * 1024 * 1024);
+  });
+
+  test('[3.3.2] the main connection reads EMAIL_TENCENT_*', () => {
+    vi.stubEnv('EMAIL_TENCENT_SECRET_ID', 'AKID1');
+    vi.stubEnv('EMAIL_TENCENT_SECRET_KEY', 'secret-1');
+    vi.stubEnv('EMAIL_TENCENT_REGION', 'ap-hongkong');
+    vi.stubEnv('EMAIL_TENCENT_FROM', 'noreply@velo.example');
+    vi.stubEnv('EMAIL_TENCENT_TRIGGER_TYPE', '1');
+    vi.stubEnv('EMAIL_TENCENT_TEST_TO', 'ada@mail.example');
+    const email = EmailTencent.configure(EMAIL_TENCENT_CONFIG).attach();
+    config.load({ sources: [envSource()] });
+    assert.equal(email.name, 'main');
+    testMatch.like(email.$leyyo.options(), {
+      secretId: 'AKID1',
+      secretKey: 'secret-1',
+      region: 'ap-hongkong',
+      from: 'noreply@velo.example',
+      triggerType: 1,
+    });
+  });
+
+  test('[3.3.3] the key, the region and the endpoint are sealed', () => {
+    const sealed = registry
+      .decoratorsOf(EmailTencentConfig, { def: registry.get(Sealed) })
+      .map((e) => e.member)
+      .sort();
+    assert.equal(sealed.length, 4);
+    testMatch.same(sealed, ['endpoint', 'region', 'secretId', 'secretKey']);
+  });
+});

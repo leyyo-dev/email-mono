@@ -33,7 +33,15 @@
     "workspaces/sparkpost",
     "workspaces/mailtrap",
     "workspaces/ses",
-    "workspaces/azure"
+    "workspaces/azure",
+    "workspaces/yandex",
+    "workspaces/gmail",
+    "workspaces/alibaba",
+    "workspaces/tencent",
+    "workspaces/acs",
+    "workspaces/scaleway",
+    "workspaces/cloudflare",
+    "workspaces/oracle"
   ],
   "engines": {
     "node": ">=26"
