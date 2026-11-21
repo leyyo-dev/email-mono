@@ -1,0 +1,108 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+                                   ░██░██
+                                      ░██
+ ░███████ ░█████████████  ░██████  ░██░██
+░██    ░██░██   ░██   ░██      ░██ ░██░██
+░█████████░██   ░██   ░██ ░███████ ░██░██
+░██       ░██   ░██   ░██░██   ░██ ░██░██
+ ░███████ ░██   ░██   ░██ ░█████░██░██░██
+
+                         ░██░██░██            ░██
+                            ░██               ░██
+░█████████████  ░██████  ░██░██░██ ░███████░████████
+░██   ░██   ░██      ░██ ░██░██░██░██    ░██  ░██
+░██   ░██   ░██ ░███████ ░██░██░██░█████████  ░██
+░██   ░██   ░██░██   ░██ ░██░██░██░██         ░██
+░██   ░██   ░██ ░█████░██░██░██░██ ░███████    ░████
+                               ░██
+                             ░███
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+🟩 leyyo
+🟩 email
+🟩 mailjet
+🟩 http
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
+# @leyyo/email-mailjet
+
+The [Mailjet](https://www.mailjet.com) driver of the Leyyo e-mail senders: `POST /v3.1/send` of
+its Send API v3.1 through `HttpClient` of `@leyyo/http`, without Mailjet's SDK. It extends
+`EmailBase` of `@leyyo/email`, so it has the same `send`, setup, health check, metrics and errors
+as every e-mail driver. The application attaches an http-client provider (`@leyyo/http-fetch`,
+`@leyyo/http-axios`).
+
+```ts
+import { FetchProvider } from '@leyyo/http-fetch';
+import { EMAIL_MAILJET_CONFIG, EmailMailjet } from '@leyyo/email-mailjet';
+
+FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
+EmailMailjet.configure(EMAIL_MAILJET_CONFIG); // `main`, EMAIL_MAILJET_*
+```
+
+| Option          | `EMAIL_MAILJET_*` | Default                   | What it is                                       |
+| --------------- | ----------------- | ------------------------- | ------------------------------------------------ |
+| `apiKey`        | `API_KEY`         | required                  | the API key, the user of Basic authentication    |
+| `secretKey`     | `SECRET_KEY`      | required                  | the secret key, the password of Basic            |
+| `baseUrl`       | `BASE_URL`        | `https://api.mailjet.com` | the address of the API (a proxy, a test)         |
+| `sandboxMode`   | `SANDBOX_MODE`    | off                       | `SandboxMode: true`: checked, answered, not sent |
+| `from`          | `FROM`            | none                      | the sender of the messages that give none        |
+| `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute                  | one send; also the client's limit; `0` for none  |
+
+`apiKey`, `secretKey`, `baseUrl` and `sandboxMode` are sealed. The client sends no correlation id
+and no baggage: only the keys, as Basic authentication.
+
+## How it sends
+
+- **Connect** makes no call, so a wrong key shows at the first send (`EmailAuthenticationError`),
+  and `ping` only checks that the connection is open.
+- **Body**: one message per call, `{ Messages: [{ ... }] }`: `From`, `To`, `Cc`, `Bcc` and
+  `ReplyTo` as `{ Email, Name }`, `Subject`, `TextPart`, `HTMLPart`, `Attachments` and, for a file
+  with a `contentId`, `InlinedAttachments` (`ContentType`, `application/octet-stream` when missing,
+  `Filename`, `Base64Content`, `ContentID`), `Headers` and `CustomCampaign`.
+- **Tags**: Mailjet has no tags; the nearest is the campaign a message is counted in. The first
+  tag is sent as `CustomCampaign`, the others are dropped. `CustomID` was not chosen: it is an id
+  of the caller for one message, not a group.
+- **Answer**: `{ Messages: [{ Status, To: [{ MessageUUID, MessageID }] }] }`. The `messageId` is
+  the `MessageUUID` of the first `To`: Mailjet's `MessageID` is a number above 2^53, which
+  `JSON.parse` rounds, so it cannot be kept exact. Every recipient is `accepted`. A 200 whose
+  message has another `Status` fails by the `StatusCode` of its first error.
+- A message without `to` (only `cc` or `bcc`) is refused with `EmailInvalidError` (`field: 'to'`)
+  before the call: Mailjet needs a `To`.
+- No retries (`docs/design.md`).
+
+## Errors
+
+Mailjet's `ErrorCode`s (`send-0003`, `mj-0013`) name the field of the request that was wrong, not
+the kind of failure, so the `StatusCode` of the message's first error comes first, then the status
+of the answer (`classOfStatus` of the base for both):
+
+| Mailjet                                                | Error                      |
+| ------------------------------------------------------ | -------------------------- |
+| 401 (a wrong key, a sender that is not validated), 403 | `EmailAuthenticationError` |
+| 400 and another 4xx                                    | `EmailRejectedError`       |
+| 429                                                    | `EmailQuotaError`          |
+| 502, 503; the server not reached                       | `EmailUnavailableError`    |
+| another 5xx; an answer without a message               | `EmailProviderError`       |
+| 408, 504; the client's or the call's time limit        | `EmailTimeoutError`        |
+
+Relied on: the [Send API v3.1 guide](https://dev.mailjet.com/email/guides/send-api-v31/) and the
+[send reference](https://dev.mailjet.com/email/reference/send-emails/) of Mailjet, read
+2026-11-21. The guide covers the recipients, the parts and the answer; the shape of
+`Attachments`, `InlinedAttachments`, `Headers`, `CustomCampaign`, `SandboxMode` and of the errors
+comes from Mailjet's v3.1 reference as it was known before (its page did not load), not checked
+against an account yet.
+
+## Tests
+
+`emailSuite` and the driver's own checks run against a fake of the API on a local HTTP server
+(`vitestKit.useHttpServer` of `@leyyo/test`) through `@leyyo/http-fetch`; no test reaches the
+network.

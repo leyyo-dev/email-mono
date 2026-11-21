@@ -26,7 +26,13 @@
     "workspaces/smtp",
     "workspaces/resend",
     "workspaces/sendgrid",
-    "workspaces/postmark"
+    "workspaces/postmark",
+    "workspaces/mailgun",
+    "workspaces/brevo",
+    "workspaces/mailjet",
+    "workspaces/sparkpost",
+    "workspaces/mailtrap",
+    "workspaces/ses"
   ],
   "engines": {
     "node": ">=26"

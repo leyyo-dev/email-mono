@@ -115,3 +115,26 @@ class ReceiptService {
 - Every driver passes the same `emailSuite`, so the new provider behaves as the old one did
   before it is switched on; what a provider cannot carry (Postmark keeps one tag, SMTP none) is
   written in its README.
+
+## Sending from the provider's EU region (2026-11-21)
+
+**Situation.** A rental service in the EU keeps its customer data in the EU, so its Mailgun domain
+and its SparkPost account were created in their EU regions. Those live only behind the EU address
+of the API; the US address answers that the domain does not exist.
+
+**In NestJS.** Each SDK has its own switch (a `url` for Mailgun's client, an `endpoint` for
+SparkPost's), set by hand where the client is built.
+
+**What Leyyo offers.** The same `baseUrl` option in every HTTP driver, from the environment, and
+the address of each region exported by the package:
+
+```ts
+EmailMailgun.configure({ apiKey, domain: 'mg.velo.example', baseUrl: EMAIL_MAILGUN_EU_BASE_URL });
+// or EMAIL_MAILGUN_BASE_URL=https://api.eu.mailgun.net with .configure(EMAIL_MAILGUN_CONFIG)
+```
+
+**What it brings.**
+
+- The region is configuration, not code: one image for every environment.
+- A domain asked of the wrong region fails as `EmailAuthenticationError` (a setup problem) at the
+  first send, not as a refused message.

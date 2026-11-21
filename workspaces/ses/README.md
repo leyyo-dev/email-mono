@@ -1,0 +1,100 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+                                   ░██░██
+                                      ░██
+ ░███████ ░█████████████  ░██████  ░██░██        ░███████  ░███████  ░███████
+░██    ░██░██   ░██   ░██      ░██ ░██░██░██████░██       ░██    ░██░██
+░█████████░██   ░██   ░██ ░███████ ░██░██        ░███████ ░█████████ ░███████
+░██       ░██   ░██   ░██░██   ░██ ░██░██              ░██░██              ░██
+ ░███████ ░██   ░██   ░██ ░█████░██░██░██        ░███████  ░███████  ░███████
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+🟩 leyyo
+🟩 email
+🟩 ses
+🟩 aws
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
+# @leyyo/email-ses
+
+The [Amazon SES](https://aws.amazon.com/ses/) driver of the Leyyo e-mail senders: `SendEmail` of
+its API v2 through the AWS SDK (`@aws-sdk/client-sesv2`), the only e-mail driver with a vendor SDK:
+the API needs SigV4 signing and AWS's credential chain (roles, profiles, web identity), which the
+SDK does and `HttpClient` does not. It extends `EmailBase` of `@leyyo/email`, so it has the same
+`send`, setup, health check, metrics and errors as every e-mail driver.
+
+```ts
+import { EMAIL_SES_CONFIG, EmailSes } from '@leyyo/email-ses';
+
+EmailSes.configure(EMAIL_SES_CONFIG); // `main`, EMAIL_SES_*
+```
+
+| Option                 | `EMAIL_SES_*`            | Default                    | What it is                                       |
+| ---------------------- | ------------------------ | -------------------------- | ------------------------------------------------ |
+| `region`               | `REGION`                 | the SDK's (`AWS_REGION`)   | the region of the SES account                    |
+| `accessKeyId`          | `ACCESS_KEY_ID`          | the SDK's credential chain | the access key                                   |
+| `secretAccessKey`      | `SECRET_ACCESS_KEY`      | none                       | the secret of the access key                     |
+| `sessionToken`         | `SESSION_TOKEN`          | none                       | the session token of temporary credentials       |
+| `endpoint`             | `ENDPOINT`               | the region's               | the address of the API (a VPC endpoint, a test)  |
+| `configurationSetName` | `CONFIGURATION_SET_NAME` | the identity's default     | the configuration set of every message           |
+| `from`                 | `FROM`                   | none                       | the sender of the messages that give none        |
+| `connectTimeoutMs`     | `CONNECT_TIMEOUT_MS`     | 10 s                       | the connect of every request                     |
+| `callTimeoutMs`        | `CALL_TIMEOUT_MS`        | 1 minute                   | one send; also the SDK's request limit; `0` none |
+
+`region`, the keys and `endpoint` are sealed; the keys are secrets. Without `accessKeyId` the SDK
+finds the credentials itself (environment, profile, ECS or EC2 role, web identity of a Kubernetes
+service account). `.native({ ... })` passes the SDK's own client config (a `credentials` provider,
+a `logger`); the region, the endpoint, the attempts, the request handler and, with keys in the
+options, the credentials are the driver's, and the start warns when `.native` sets them.
+
+## How it sends
+
+- **Connect** makes no call: a policy that allows only `ses:SendEmail` can read nothing else, so a
+  wrong key or region shows at the first send, and `ping` only checks that the connection is open.
+  `close` destroys the SDK's client.
+- **Body**: a simple message (`Content.Simple`): `Subject`, `Body.Text` and `Body.Html` in UTF-8,
+  `Headers` and `Attachments` (`FileName`, `RawContent`, `ContentType`, and
+  `ContentDisposition: INLINE` with `ContentId` for an inline image); SES writes the MIME. A raw
+  MIME message (`Content.Raw`) is not needed: the simple one takes attachments.
+- **Addresses**: `FromEmailAddress`, `Destination` (`ToAddresses`, `CcAddresses`, `BccAddresses`)
+  and `ReplyToAddresses` as `"Name" <address>`; a name that is not ASCII goes as an encoded word
+  (RFC 2047), as SES asks. A message to `cc` or `bcc` only is sent: SES needs no `to`.
+- **Tags**: `EmailTags` of `{ Name, Value }`: a tag `kind=receipt` is
+  `{ Name: 'kind', Value: 'receipt' }`, a tag `rental` is `{ Name: 'rental', Value: 'true' }`. SES
+  allows ASCII letters, digits, `_` and `-` in both; another character is refused
+  (`EmailRejectedError`).
+- **Answer**: `{ MessageId }` is the `messageId`; every recipient is `accepted`.
+- **No retries**: the SDK tries once (`maxAttempts: 1`, `docs/design.md`); the `AbortSignal` of the
+  send stops its request.
+
+## Errors
+
+The `name` of the SDK's error first, then its HTTP status (`classOfStatus` of the base):
+
+| SES / AWS                                                                                                                                                                                                                                                                                               | Error                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `MailFromDomainNotVerifiedException`, `AccountSuspendedException`, `NotFoundException` (a configuration set), `AccessDeniedException`, `UnrecognizedClientException`, `InvalidClientTokenId`, `InvalidSignatureException`, `SignatureDoesNotMatch`, `ExpiredTokenException`, `CredentialsProviderError` | `EmailAuthenticationError` |
+| `TooManyRequestsException`, `LimitExceededException`, `SendingPausedException`, `ThrottlingException`; 429                                                                                                                                                                                              | `EmailQuotaError`          |
+| `MessageRejected`, `BadRequestException`; another 4xx                                                                                                                                                                                                                                                   | `EmailRejectedError`       |
+| `ServiceUnavailable`; 502, 503; a socket code of a server not reached                                                                                                                                                                                                                                   | `EmailUnavailableError`    |
+| `InternalFailure`; another 5xx; an answer without a `MessageId`                                                                                                                                                                                                                                         | `EmailProviderError`       |
+| `TimeoutError` (the SDK's request limit), `AbortError` (the send's signal); 408, 504                                                                                                                                                                                                                    | `EmailTimeoutError`        |
+
+Relied on: [SendEmail of the SES API v2](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html)
+(the request, `Content.Simple` with `Attachments`, the answer, the errors and their statuses),
+read 2026-11-21, and the types of `@aws-sdk/client-sesv2`. The common AWS errors (signature, token,
+throttling) come from the common errors of AWS APIs as they were known before.
+
+## Tests
+
+`emailSuite` and the driver's own checks run against a fake of the API v2 on a local HTTP server
+(`vitestKit.useHttpServer` of `@leyyo/test`), reached through the SDK's `endpoint` with fixed fake
+credentials: the SDK signs every request, the fake answers SES's JSON (and errors through
+`x-amzn-ErrorType`); no test reaches the network.

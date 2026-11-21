@@ -1,0 +1,243 @@
+import type { HookSet } from '@leyyo/core';
+import {
+  EMAIL_CALL_TIMEOUT_MS,
+  EmailAuthenticationError,
+  EmailBase,
+  EmailProviderError,
+  EmailQuotaError,
+  EmailRejectedError,
+  EmailSetup,
+  EmailTimeoutError,
+  EmailUnavailableError,
+  type EmailErrorClass,
+  type EmailHook,
+  type EmailSent,
+  type EmailSettings,
+  type WireAddress,
+  type WireEmail,
+} from '@leyyo/email';
+import {
+  SendEmailCommand,
+  SESv2Client,
+  type SendEmailCommandInput,
+  type SESv2ClientConfig,
+} from '@aws-sdk/client-sesv2';
+import { EmailSesConfig, type EmailSesOptions } from './config/ses.config.ts';
+
+/**
+ * The library's own options of `.native(...)`: the SDK's client config (`credentials` as a
+ * provider, `logger`, `useFipsEndpoint`, ...). The region, the endpoint, the credentials of the
+ * options, the attempts and the request handler are the driver's; given here, they are overridden
+ * and the start warns.
+ */
+export type EmailSesNative = SESv2ClientConfig;
+
+/** The setup of `EmailSes`: `.configure(...)`, `.native(...)` with the SDK's config, `.attach()`. */
+export class EmailSesSetup extends EmailSetup<
+  EmailSes,
+  EmailSesOptions,
+  EmailSesOptions,
+  EmailSesNative
+> {}
+
+/** How long connecting may take when the options give no `connectTimeoutMs`. */
+const CONNECT_TIMEOUT_MS = 10_000;
+
+/** The keys of `.native(...)` the driver sets. */
+const OWNED: readonly string[] = ['region', 'endpoint', 'maxAttempts', 'requestHandler'];
+
+/** The error names of SES and of AWS (`name` of the SDK's error) and their classes. */
+const NAMES: Readonly<Record<string, EmailErrorClass>> = {
+  // The message.
+  MessageRejected: EmailRejectedError,
+  BadRequestException: EmailRejectedError,
+  // The setup: the sender, the account, the configuration set, the credentials.
+  MailFromDomainNotVerifiedException: EmailAuthenticationError,
+  AccountSuspendedException: EmailAuthenticationError,
+  NotFoundException: EmailAuthenticationError,
+  AccessDeniedException: EmailAuthenticationError,
+  UnrecognizedClientException: EmailAuthenticationError,
+  InvalidClientTokenId: EmailAuthenticationError,
+  InvalidSignatureException: EmailAuthenticationError,
+  SignatureDoesNotMatch: EmailAuthenticationError,
+  ExpiredTokenException: EmailAuthenticationError,
+  CredentialsProviderError: EmailAuthenticationError,
+  // A limit of the account.
+  TooManyRequestsException: EmailQuotaError,
+  LimitExceededException: EmailQuotaError,
+  SendingPausedException: EmailQuotaError,
+  ThrottlingException: EmailQuotaError,
+  // AWS itself.
+  ServiceUnavailable: EmailUnavailableError,
+  ServiceUnavailableException: EmailUnavailableError,
+  InternalFailure: EmailProviderError,
+  // The SDK's own time limit, and the signal of the send.
+  TimeoutError: EmailTimeoutError,
+  AbortError: EmailTimeoutError,
+};
+
+/** Whether a name is plain ASCII, so a header carries it as it is. */
+const PRINTABLE_ASCII = /^[\x20-\x7e]*$/;
+
+/**
+ * Amazon SES over `SendEmail` of its API v2, through the AWS SDK (`@aws-sdk/client-sesv2`): the
+ * API needs SigV4 signing, which only the SDK does well (`docs/design.md`).
+ * `EmailSes.configure(EMAIL_SES_CONFIG)` reads `EMAIL_SES_*`, `.configure({ region })` takes the
+ * options. Every message is a simple one (`Content.Simple`), attachments and inline images
+ * included; SES writes the MIME. Opening makes no call (a sending-only policy may allow nothing
+ * else), so `ping` only checks that the connection is open. The SDK tries every call once.
+ */
+export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOptions> {
+  private readonly _options: EmailSesNative;
+  private _configurationSet: string | undefined;
+
+  /** The setup of an SES connection; `main` without a name. */
+  static create(name?: string): EmailSesSetup {
+    return new EmailSesSetup(
+      name,
+      (settings, n, library, hooks) => new EmailSes(n, settings, library, hooks),
+      EmailSesConfig,
+    );
+  }
+
+  protected constructor(
+    name: string,
+    settings: EmailSettings<EmailSesOptions, EmailSesOptions>,
+    library: EmailSesNative | undefined,
+    hooks: HookSet<EmailHook> | undefined,
+  ) {
+    super('ses', name, settings, library, hooks);
+    this._options = library ?? {};
+  }
+
+  protected open(): Promise<SESv2Client> {
+    const options = this.resolved();
+    const { region, endpoint, accessKeyId, secretAccessKey, sessionToken } = options;
+    this.warnOwned(this._options, accessKeyId === undefined ? OWNED : [...OWNED, 'credentials']);
+    const connectMs = options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
+    const callMs = options.callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
+    this._configurationSet = options.configurationSetName;
+    return Promise.resolve(
+      new SESv2Client({
+        ...this._options,
+        ...(region === undefined ? {} : { region }),
+        ...(endpoint === undefined ? {} : { endpoint }),
+        ...(accessKeyId === undefined
+          ? {}
+          : {
+              credentials: {
+                accessKeyId,
+                secretAccessKey: secretAccessKey ?? '',
+                ...(sessionToken === undefined ? {} : { sessionToken }),
+              },
+            }),
+        // A send that failed may have been delivered: sending again is the caller's choice.
+        maxAttempts: 1,
+        requestHandler: {
+          ...(connectMs === 0 ? {} : { connectionTimeout: connectMs }),
+          ...(callMs === 0 ? {} : { requestTimeout: callMs }),
+        },
+      }),
+    );
+  }
+
+  protected disconnect(native: SESv2Client): Promise<void> {
+    native.destroy();
+    return Promise.resolve();
+  }
+
+  protected async deliver(
+    native: SESv2Client,
+    wire: WireEmail,
+    signal: AbortSignal,
+  ): Promise<EmailSent> {
+    const answer = await native.send(new SendEmailCommand(this._inputOf(wire)), {
+      abortSignal: signal,
+    });
+    const id = answer.MessageId;
+    if (id === undefined || id === '') {
+      throw new EmailProviderError({ connection: this.name, op: 'send' });
+    }
+    return { messageId: id, accepted: wire.recipients };
+  }
+
+  protected errorClassOf(e: unknown): EmailErrorClass | undefined {
+    if (typeof e !== 'object' || e === null) {
+      return undefined;
+    }
+    if ('code' in e && this.isNetworkCode(e.code)) {
+      return EmailUnavailableError;
+    }
+    const byName = 'name' in e && typeof e.name === 'string' ? NAMES[e.name] : undefined;
+    if (byName !== undefined) {
+      return byName;
+    }
+    // An error of the service the SDK does not know: its status.
+    const status =
+      '$metadata' in e && typeof e.$metadata === 'object' && e.$metadata !== null
+        ? (e.$metadata as { readonly httpStatusCode?: unknown }).httpStatusCode
+        : undefined;
+    return typeof status === 'number' ? this.classOfStatus(status) : undefined;
+  }
+
+  /** The input of `SendEmail`: a simple message, its files as attachments. */
+  private _inputOf(wire: WireEmail): SendEmailCommandInput {
+    const headers = Object.entries(wire.headers).map(([Name, Value]) => ({ Name, Value }));
+    const tags = wire.tags.map((t) => this._tagOf(t));
+    return {
+      FromEmailAddress: this._mailboxOf(wire.from),
+      Destination: {
+        ...(wire.to.length === 0 ? {} : { ToAddresses: wire.to.map((a) => this._mailboxOf(a)) }),
+        ...(wire.cc.length === 0 ? {} : { CcAddresses: wire.cc.map((a) => this._mailboxOf(a)) }),
+        ...(wire.bcc.length === 0 ? {} : { BccAddresses: wire.bcc.map((a) => this._mailboxOf(a)) }),
+      },
+      ...(wire.replyTo === undefined ? {} : { ReplyToAddresses: [this._mailboxOf(wire.replyTo)] }),
+      Content: {
+        Simple: {
+          Subject: { Data: wire.subject, Charset: 'UTF-8' },
+          Body: {
+            ...(wire.text === undefined ? {} : { Text: { Data: wire.text, Charset: 'UTF-8' } }),
+            ...(wire.html === undefined ? {} : { Html: { Data: wire.html, Charset: 'UTF-8' } }),
+          },
+          ...(headers.length === 0 ? {} : { Headers: headers }),
+          ...(wire.attachments.length === 0
+            ? {}
+            : {
+                Attachments: wire.attachments.map((a) => ({
+                  FileName: a.filename,
+                  RawContent: a.content,
+                  ...(a.contentType === undefined ? {} : { ContentType: a.contentType }),
+                  ...(a.contentId === undefined
+                    ? {}
+                    : { ContentDisposition: 'INLINE' as const, ContentId: a.contentId }),
+                })),
+              }),
+        },
+      },
+      ...(tags.length === 0 ? {} : { EmailTags: tags }),
+      ...(this._configurationSet === undefined
+        ? {}
+        : { ConfigurationSetName: this._configurationSet }),
+    };
+  }
+
+  /**
+   * A mailbox as SES takes it: `"Name" <address>`, a name that is not ASCII as an encoded word
+   * (SES does not encode it itself).
+   * @see RFC 2047
+   */
+  private _mailboxOf(a: WireAddress): string {
+    if (a.name === undefined || PRINTABLE_ASCII.test(a.name)) {
+      return a.formatted;
+    }
+    return `=?UTF-8?B?${Buffer.from(a.name).toString('base64')}?= <${a.address}>`;
+  }
+
+  /** A tag as SES takes it: `kind=receipt` is the name and the value, `rental` is `rental=true`. */
+  private _tagOf(tag: string): { Name: string; Value: string } {
+    const at = tag.indexOf('=');
+    return at === -1
+      ? { Name: tag, Value: 'true' }
+      : { Name: tag.slice(0, at), Value: tag.slice(at + 1) };
+  }
+}

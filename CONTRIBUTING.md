@@ -31,7 +31,12 @@ package's `src/namespace.ts` (`FQN.of('X')`, prefix `leyyo.email`), made with `l
 - HTTP providers are called through `HttpClient` of `@leyyo/http` (`shouldSendCorrelationId`,
   `shouldPropagate` and `shouldSendToken` off but for the provider's own key), never through the
   provider's SDK; `classOfStatus(status)` of the base maps the statuses after the provider's own
-  error names. SMTP is nodemailer, installed and re-exported by its driver only.
+  error names. SMTP is nodemailer, installed and re-exported by its driver only. Amazon SES is the
+  one exception to "no SDK": its API needs SigV4 signing and AWS's credential chain, so
+  `@leyyo/email-ses` uses `@aws-sdk/client-sesv2` (one attempt, the `AbortSignal` passed on) and
+  is tested through the SDK's `endpoint` against a fake on a local HTTP server.
+- A provider whose domain or account lives in one region (Mailgun, SparkPost) is reached through
+  `baseUrl`; the package exports the address of each region (`EMAIL_{DRIVER}_EU_BASE_URL`).
 - A driver maps every error of its library in `errorClassOf`, also an error of the platform
   (`HttpClientTimeoutError`, `HttpClientNetworkError`, an `HttpError` of a status): `mapError`
   hands everything but the package's own classes and a `DeveloperError` to it. What its provider

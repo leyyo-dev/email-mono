@@ -1,0 +1,173 @@
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { provider } from '@leyyo/core';
+import { testMatch, testTool } from '@leyyo/core/testing';
+import {
+  EmailAuthenticationError,
+  EmailInvalidError,
+  EmailProviderError,
+  EmailQuotaError,
+  EmailRejectedError,
+  EmailUnavailableError,
+  emails,
+  type EmailErrorClass,
+  type EmailMessage,
+} from '@leyyo/email';
+import {
+  EMAIL_MAILTRAP_BASE_URL,
+  EMAIL_MAILTRAP_CONFIG,
+  EMAIL_MAILTRAP_SANDBOX_URL,
+  EmailMailtrap,
+  EmailMailtrapConfig,
+} from '@leyyo/email-mailtrap';
+import { attachFetch, useFakeApi } from './fake-api.ts';
+
+const api = useFakeApi(() => ({ body: { success: true, message_ids: ['mt-1', 'mt-2'] } }));
+
+afterEach(() => {
+  emails.$testReset();
+  provider.$testClear('http-client');
+  api.next.length = 0;
+});
+
+/** A Mailtrap connection to the fake API, open. */
+async function connected(inboxId?: number): Promise<EmailMailtrap> {
+  attachFetch();
+  const email = EmailMailtrap.configure({
+    apiToken: 'mt-test',
+    inboxId,
+    baseUrl: api.url(),
+    from: 'noreply@velo.example',
+  }).attach();
+  await email.connect();
+  return email;
+}
+
+const MESSAGE: EmailMessage = {
+  from: 'Velo Rentals <noreply@velo.example>',
+  to: [{ address: 'zofia.wojcik@MAIL.example', name: 'Zofia Wójcik' }, 'ada@mail.example'],
+  cc: 'lars.ostergaard@velo.example',
+  bcc: 'audit@velo.example',
+  replyTo: 'support@velo.example',
+  subject: 'Your rental is ready',
+  text: 'Your bike waits.',
+  html: '<p>Your bike waits.</p><img src="cid:logo">',
+  attachments: [
+    { filename: 'rental.txt', content: 'Rental R-1001', contentType: 'text/plain' },
+    { filename: 'logo.png', content: new Uint8Array([137, 80, 78, 71]), contentId: 'logo' },
+  ],
+  headers: { 'X-Rental-Id': 'R-1001' },
+  tags: ['rental', 'receipt'],
+};
+
+describe('[3.1] the request', () => {
+  test('[3.1.1] posts the message with the token and answers the first message id', async () => {
+    const before = api.requests().length;
+    const email = await connected();
+    const sent = await email.send(MESSAGE);
+    // No call at connect.
+    assert.equal(api.requests().length, before + 1);
+    assert.equal(sent.messageId, 'mt-1');
+    const request = api.requests().at(-1);
+    assert.equal(request?.method, 'POST');
+    assert.equal(request.path, '/api/send');
+    assert.equal(request.headers.authorization, 'Bearer mt-test');
+    assert.equal(request.headers['correlation-id'], undefined);
+    testMatch.same(request.body, {
+      from: { email: 'noreply@velo.example', name: 'Velo Rentals' },
+      to: [
+        { email: 'zofia.wojcik@mail.example', name: 'Zofia Wójcik' },
+        { email: 'ada@mail.example' },
+      ],
+      cc: [{ email: 'lars.ostergaard@velo.example' }],
+      bcc: [{ email: 'audit@velo.example' }],
+      reply_to: { email: 'support@velo.example' },
+      subject: 'Your rental is ready',
+      text: 'Your bike waits.',
+      html: '<p>Your bike waits.</p><img src="cid:logo">',
+      attachments: [
+        {
+          filename: 'rental.txt',
+          content: Buffer.from('Rental R-1001').toString('base64'),
+          type: 'text/plain',
+          disposition: 'attachment',
+        },
+        { filename: 'logo.png', content: 'iVBORw==', disposition: 'inline', content_id: 'logo' },
+      ],
+      headers: { 'X-Rental-Id': 'R-1001' },
+      // Mailtrap keeps one category.
+      category: 'rental',
+    });
+  });
+
+  test('[3.1.2] an inbox sends to the sandbox path', async () => {
+    const email = await connected(2804);
+    await email.send({ to: 'zofia.wojcik@mail.example', subject: 'Hi', text: 'Hello' });
+    const request = api.requests().at(-1);
+    assert.equal(request?.method, 'POST');
+    assert.equal(request.path, '/api/send/2804');
+  });
+
+  test('[3.1.3] a message without to never reaches Mailtrap; an answer without ids fails', async () => {
+    const email = await connected();
+    const before = api.requests().length;
+    const e = await testTool.rejectionOf(
+      email.send({ to: [], bcc: 'audit@velo.example', subject: 'Hi', text: 'Hello' }),
+    );
+    assert.ok(e instanceof EmailInvalidError);
+    assert.equal(e.params['field'], 'to');
+    assert.equal(api.requests().length, before);
+    api.next.push({ body: { success: true, message_ids: [] } });
+    await assert.rejects(
+      email.send({ to: 'zofia.wojcik@mail.example', subject: 'Hi', text: 'Hello' }),
+      EmailProviderError,
+    );
+  });
+});
+
+describe('[3.2] errors', () => {
+  test('[3.2.1] the status maps', async () => {
+    const email = await connected();
+    const cases: [number, EmailErrorClass][] = [
+      [400, EmailRejectedError],
+      [401, EmailAuthenticationError],
+      [403, EmailAuthenticationError],
+      [422, EmailRejectedError],
+      [429, EmailQuotaError],
+      [500, EmailProviderError],
+      [503, EmailUnavailableError],
+    ];
+    for (const [status, cls] of cases) {
+      api.next.push({ status, body: { success: false, errors: ['refused'] } });
+      const e = await testTool.rejectionOf(email.send(MESSAGE));
+      assert.ok(e instanceof cls, `${String(status)}: ${String(e)}`);
+    }
+  });
+
+  test('[3.2.2] a server nothing listens on is unavailable', async () => {
+    attachFetch();
+    const email = EmailMailtrap.configure({
+      apiToken: 't',
+      baseUrl: 'http://127.0.0.1:9',
+    }).attach();
+    await email.connect();
+    await assert.rejects(
+      email.send({
+        from: 'noreply@velo.example',
+        to: 'zofia.wojcik@mail.example',
+        subject: 'Hi',
+        text: 'Hello',
+      }),
+      EmailUnavailableError,
+    );
+  });
+});
+
+describe('[3.3] package', () => {
+  test('[3.3.1] the config and the default addresses', () => {
+    assert.equal(EMAIL_MAILTRAP_CONFIG, 'leyyo.email.mailtrap.EmailMailtrapConfig');
+    assert.equal(EMAIL_MAILTRAP_BASE_URL, 'https://send.api.mailtrap.io');
+    assert.equal(EMAIL_MAILTRAP_SANDBOX_URL, 'https://sandbox.api.mailtrap.io');
+    assert.equal(typeof EmailMailtrapConfig, 'function');
+  });
+});

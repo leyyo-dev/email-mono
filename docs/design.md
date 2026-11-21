@@ -7,15 +7,19 @@ metrics and mapped errors. Decided 2026-11-21.
 
 ## Packages
 
-| Folder                | Package                 | Class           | Library               | State |
-| --------------------- | ----------------------- | --------------- | --------------------- | ----- |
-| `workspaces/base`     | `@leyyo/email`          | `EmailBase`     | none                  | built |
-| `workspaces/smtp`     | `@leyyo/email-smtp`     | `EmailSmtp`     | `nodemailer`          | built |
-| `workspaces/resend`   | `@leyyo/email-resend`   | `EmailResend`   | `HttpClient` (no SDK) | built |
-| `workspaces/sendgrid` | `@leyyo/email-sendgrid` | `EmailSendgrid` | `HttpClient` (no SDK) | built |
-| `workspaces/postmark` | `@leyyo/email-postmark` | `EmailPostmark` | `HttpClient` (no SDK) | built |
-| `workspaces/mailgun`  | `@leyyo/email-mailgun`  | `EmailMailgun`  | `HttpClient` (no SDK) | next  |
-| `workspaces/brevo`    | `@leyyo/email-brevo`    | `EmailBrevo`    | `HttpClient` (no SDK) | next  |
+| Folder                 | Package                  | Class            | Library                 | State |
+| ---------------------- | ------------------------ | ---------------- | ----------------------- | ----- |
+| `workspaces/base`      | `@leyyo/email`           | `EmailBase`      | none                    | built |
+| `workspaces/smtp`      | `@leyyo/email-smtp`      | `EmailSmtp`      | `nodemailer`            | built |
+| `workspaces/resend`    | `@leyyo/email-resend`    | `EmailResend`    | `HttpClient` (no SDK)   | built |
+| `workspaces/sendgrid`  | `@leyyo/email-sendgrid`  | `EmailSendgrid`  | `HttpClient` (no SDK)   | built |
+| `workspaces/postmark`  | `@leyyo/email-postmark`  | `EmailPostmark`  | `HttpClient` (no SDK)   | built |
+| `workspaces/mailgun`   | `@leyyo/email-mailgun`   | `EmailMailgun`   | `HttpClient` (no SDK)   | built |
+| `workspaces/brevo`     | `@leyyo/email-brevo`     | `EmailBrevo`     | `HttpClient` (no SDK)   | built |
+| `workspaces/mailjet`   | `@leyyo/email-mailjet`   | `EmailMailjet`   | `HttpClient` (no SDK)   | built |
+| `workspaces/sparkpost` | `@leyyo/email-sparkpost` | `EmailSparkpost` | `HttpClient` (no SDK)   | built |
+| `workspaces/mailtrap`  | `@leyyo/email-mailtrap`  | `EmailMailtrap`  | `HttpClient` (no SDK)   | built |
+| `workspaces/ses`       | `@leyyo/email-ses`       | `EmailSes`       | `@aws-sdk/client-sesv2` | built |
 
 ## The base
 
@@ -61,14 +65,14 @@ metrics and mapped errors. Decided 2026-11-21.
    `marketing`), several providers side by side, not one provider of the application.
 2. **SMTP through nodemailer**: the standard SMTP client of Node.js (pooling, TLS, DKIM, the
    encoding of headers and attachments); `@leyyo/email-smtp` installs it and re-exports it.
-3. **HTTP providers without their SDKs**: Resend, SendGrid, Postmark, Mailgun and Brevo are called
-   through `HttpClient` of `@leyyo/http`, like `@leyyo/columnar-druid`. Their APIs are one or two
+3. **HTTP providers without their SDKs**: Resend, SendGrid, Postmark, Mailgun, Brevo, Mailjet,
+   SparkPost and Mailtrap are called through `HttpClient` of `@leyyo/http`, like `@leyyo/columnar-druid`. Their APIs are one or two
    JSON calls; the SDKs would bring their own HTTP stacks, retries and error shapes, and none of
    the platform's limits, logs or mocks. The base's `classOfStatus` and the `AbortSignal` of
    `deliver` make such a driver a mapping of `WireEmail` to the provider's JSON.
-4. **First providers** (2026-11-21): SMTP, Resend, SendGrid and Postmark; Mailgun and Brevo next.
-   AWS SES, Mailtrap and the self-hosted servers (Postal, Listmonk) are left until asked for;
-   SMTP reaches most of them meanwhile.
+4. **First providers** (2026-11-21): SMTP, Resend, SendGrid and Postmark; then (the same day)
+   Mailgun, Brevo, Mailjet, SparkPost, Mailtrap and Amazon SES. The self-hosted servers (Postal,
+   Listmonk) are left until asked for; SMTP reaches them meanwhile.
 5. **No retries in the base**: a send that failed may have been delivered (a timeout after the
    provider took it), so sending again is the caller's choice; a queue of leyyo/queue-mono, or the
    mail classes of `docs/todo.md` [1], is the place for it. A driver may retry what its provider
@@ -79,8 +83,30 @@ metrics and mapped errors. Decided 2026-11-21.
    and returns an unmapped error of the platform as it is. Before, every `BaseError` came back as
    it was, so the HTTP drivers' errors never reached their mapping.
 7. **A message without `to`** (2026-11-21): the base allows one with `cc` or `bcc` only; Resend,
-   SendGrid and Postmark need a `to`, so their drivers refuse it with `EmailInvalidError`
-   (`field: 'to'`) before the call, like the base's own checks. SMTP sends it.
+   SendGrid, Postmark, Mailgun, Brevo, Mailjet, SparkPost and Mailtrap need a `to`, so their
+   drivers refuse it with `EmailInvalidError` (`field: 'to'`) before the call, like the base's own
+   checks. SMTP and SES send it.
+
+8. **SES through the AWS SDK** (2026-11-21): the only driver with a vendor SDK. The SES API needs
+   SigV4 signing of every request and AWS's credential chain (environment, profile, ECS and EC2
+   roles, the web identity of a Kubernetes service account, refreshed as they expire); doing that
+   by hand over `HttpClient` would copy the SDK's riskiest part. `@aws-sdk/client-sesv2` is a
+   dependency of `@leyyo/email-ses` only, with `maxAttempts: 1` (decision 5). Its `module`
+   condition points at files Node cannot load, so the Vitest config leaves that condition out,
+   as in the other leyyo repos with the AWS SDK.
+9. **The message id is the one the provider's own APIs take** (2026-11-21): Mailgun's `<id>` loses
+   its angle brackets (its events and logs filter by `message-id` without them); Brevo's keeps them
+   (its event filters take it so); Mailjet's is the `MessageUUID`, since its numeric `MessageID` is
+   above 2^53 and `JSON.parse` of `HttpClient` rounds it.
+10. **Regional APIs through `baseUrl`** (2026-11-21): Mailgun and SparkPost keep the domain or the
+    account in one region (US or EU), reachable only through that region's address. `baseUrl`
+    takes it, and the packages export the EU address (`EMAIL_MAILGUN_EU_BASE_URL`,
+    `EMAIL_SPARKPOST_EU_BASE_URL`); SES has `region`.
+11. **No call at connect without a free one** (2026-11-21): a driver reads something at connect
+    only when every key that can send may read it (Postmark's server, SendGrid's scopes, Brevo's
+    account). Resend, Mailgun, SparkPost, Mailtrap, Mailjet and SES make none: a sending-only key
+    or policy can do nothing else, so a wrong key shows at the first send and `ping` only checks
+    that the connection is open.
 
 ## Drivers
 
@@ -130,3 +156,57 @@ metrics and mapped errors. Decided 2026-11-21.
   unavailable, 101 provider; a 200 with a non-zero `ErrorCode` fails by it.
 - Tests: a fake of each API on a local HTTP server (`vitestKit.useHttpServer` of `@leyyo/test`)
   through `@leyyo/http-fetch`.
+
+### More HTTP providers (`-mailgun`, `-brevo`, `-mailjet`, `-sparkpost`, `-mailtrap`, 2026-11-21)
+
+The shape of the first HTTP drivers (one `HttpClient` per connection, no retries, the signal
+passed on, the provider's own error first and `classOfStatus` after it).
+
+- **Mailgun**: Basic `api:<key>`; a multipart form (`FormData`, which `HttpClient` encodes as
+  `multipart/form-data`), `to`, `cc`, `bcc` once per address, `h:Reply-To` and `h:<Header>`,
+  `o:tag` per tag. Mailgun refers to an inline file by its file name, so a file with a `contentId`
+  goes as `inline` under that id. Its errors have no names: the status, with 404 (a domain it does
+  not know, or of the other region) as authentication.
+- **Brevo**: the key in `api-key`; connect and ping read `GET /v3/account`. Mailboxes as
+  `{ email, name }`, every tag in `tags`. Attachments are a name and base64 content only: no type,
+  no content id, so an inline image arrives as an ordinary attachment. `code` of its errors:
+  `unauthorized`, `permission_denied`, `account_under_validation` authentication,
+  `not_enough_credits` quota, the parameter codes and `duplicate_request` rejected.
+- **Mailjet**: Basic of the API and the secret key; one message per call
+  (`{ Messages: [message] }`), files with a `contentId` in `InlinedAttachments`, a type always
+  (`application/octet-stream`). Tags: the first as `CustomCampaign` (Mailjet's only group of a
+  message; `CustomID` is a per-message id of the caller). `sandboxMode` sends `SandboxMode: true`.
+  Its `ErrorCode`s name a field, not a kind: the `StatusCode` of the message's first error maps,
+  then the answer's status; a 200 whose message is not `success` fails by that status.
+- **SparkPost**: the key as the user of Basic with an empty password (SparkPost takes it so, and
+  `HttpClient` writes `Authorization` only as Bearer or Basic). SparkPost builds a copy per
+  recipient with its own `To`: `cc` and `bcc` recipients get `header_to` of the first `to`, the
+  `CC` header lists the copies, `bcc` shows nowhere. Tags go on every recipient (`tags`), not
+  `campaign_id` (one name). `total_accepted_recipients: 0` is a rejection. Codes 7001 and 1100
+  authentication, 2101 and the status 420 quota.
+- **Mailtrap**: a bearer token; `inboxId` sends to the sandbox (`POST /api/send/{inboxId}` of
+  `sandbox.api.mailtrap.io`), where messages land in an inbox instead of being delivered. One
+  category per message: the first tag. The first of `message_ids` is the id. Its errors are texts:
+  the status only.
+
+### Amazon SES (`@leyyo/email-ses`, 2026-11-21)
+
+- `SendEmail` of the API v2 (`@aws-sdk/client-sesv2`, decision 8), always a simple message
+  (`Content.Simple`): it takes `Attachments` (inline ones with `ContentDisposition: INLINE` and
+  `ContentId`), so SES writes the MIME and no MIME builder (nodemailer's `MailComposer` and
+  `Content.Raw`, the first plan) is needed.
+- Credentials: the options' keys when given, else the SDK's chain; `.native(...)` passes the SDK's
+  own config (a credentials provider, a logger) and warns about the keys the driver sets.
+  `connectTimeoutMs` and `callTimeoutMs` are the request handler's `connectionTimeout` and
+  `requestTimeout`; the send's `AbortSignal` is the SDK's `abortSignal`.
+- Mailboxes as `"Name" <address>`, a name that is not ASCII as an RFC 2047 encoded word (SES does
+  not encode it). Tags are `EmailTags` like Resend's (`kind=receipt`, `rental=true`);
+  `configurationSetName` on every message. A message to `cc` or `bcc` only is sent.
+- Errors by the SDK's `name`: `MessageRejected`, `BadRequestException` rejected; the unverified
+  domain, a suspended account, a missing configuration set and the signature, token and access
+  errors authentication; `TooManyRequestsException`, `LimitExceededException`,
+  `SendingPausedException`, `ThrottlingException` quota; `TimeoutError` and `AbortError` timeout;
+  a socket code unavailable; then the status of `$metadata`.
+- Tests: a fake of the API v2 on a local HTTP server through the SDK's `endpoint`, with fixed fake
+  credentials; the SDK signs, the fake answers `{ MessageId }` or an error through
+  `x-amzn-ErrorType`.

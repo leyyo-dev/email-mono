@@ -1,0 +1,193 @@
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch, testTool } from '@leyyo/core/testing';
+import {
+  EmailAuthenticationError,
+  EmailProviderError,
+  EmailQuotaError,
+  EmailRejectedError,
+  EmailUnavailableError,
+  emails,
+  type EmailErrorClass,
+  type EmailMessage,
+} from '@leyyo/email';
+import { EMAIL_SES_CONFIG, EmailSes, EmailSesConfig } from '@leyyo/email-ses';
+import { useFakeApi } from './fake-api.ts';
+import { answerOf, errorOf, FAKE_CREDENTIALS } from './ses-api.ts';
+
+const api = useFakeApi(() => answerOf(1));
+
+afterEach(() => {
+  emails.$testReset();
+  api.next.length = 0;
+});
+
+/** An SES connection to the fake API, open. */
+async function connected(configurationSetName?: string): Promise<EmailSes> {
+  const email = EmailSes.configure({
+    region: 'eu-west-1',
+    ...FAKE_CREDENTIALS,
+    endpoint: api.url(),
+    from: 'noreply@velo.example',
+    configurationSetName,
+  }).attach();
+  await email.connect();
+  return email;
+}
+
+const MESSAGE: EmailMessage = {
+  from: 'Velo Rentals <noreply@velo.example>',
+  to: [{ address: 'zofia.wojcik@MAIL.example', name: 'Zofia Wójcik' }, 'ada@mail.example'],
+  cc: 'lars.ostergaard@velo.example',
+  bcc: 'audit@velo.example',
+  replyTo: 'support@velo.example',
+  subject: 'Your rental is ready',
+  text: 'Your bike waits.',
+  html: '<p>Your bike waits.</p><img src="cid:logo">',
+  attachments: [
+    { filename: 'rental.txt', content: 'Rental R-1001', contentType: 'text/plain' },
+    {
+      filename: 'logo.png',
+      content: new Uint8Array([137, 80, 78, 71]),
+      contentType: 'image/png',
+      contentId: 'logo',
+    },
+  ],
+  headers: { 'X-Rental-Id': 'R-1001' },
+  tags: ['rental', 'kind=receipt'],
+};
+
+describe('[3.1] the request', () => {
+  test('[3.1.1] signs SendEmail of the API v2 and answers MessageId', async () => {
+    const before = api.requests().length;
+    const email = await connected('receipts');
+    const sent = await email.send(MESSAGE);
+    // No call at connect.
+    assert.equal(api.requests().length, before + 1);
+    testMatch.same(sent, {
+      messageId: '0100019a-ses-1',
+      accepted: [
+        'zofia.wojcik@mail.example',
+        'ada@mail.example',
+        'lars.ostergaard@velo.example',
+        'audit@velo.example',
+      ],
+    });
+    const request = api.requests().at(-1);
+    assert.equal(request?.method, 'POST');
+    assert.equal(request.path, '/v2/email/outbound-emails');
+    assert.match(
+      String(request.headers.authorization),
+      /^AWS4-HMAC-SHA256 Credential=AKIDVELOEXAMPLE\/\d{8}\/eu-west-1\/ses\/aws4_request, /,
+    );
+    testMatch.same(request.body, {
+      FromEmailAddress: '"Velo Rentals" <noreply@velo.example>',
+      Destination: {
+        // A name that is not ASCII goes as an encoded word.
+        ToAddresses: [
+          `=?UTF-8?B?${Buffer.from('Zofia Wójcik').toString('base64')}?= <zofia.wojcik@mail.example>`,
+          'ada@mail.example',
+        ],
+        CcAddresses: ['lars.ostergaard@velo.example'],
+        BccAddresses: ['audit@velo.example'],
+      },
+      ReplyToAddresses: ['support@velo.example'],
+      Content: {
+        Simple: {
+          Subject: { Data: 'Your rental is ready', Charset: 'UTF-8' },
+          Body: {
+            Text: { Data: 'Your bike waits.', Charset: 'UTF-8' },
+            Html: { Data: '<p>Your bike waits.</p><img src="cid:logo">', Charset: 'UTF-8' },
+          },
+          Headers: [{ Name: 'X-Rental-Id', Value: 'R-1001' }],
+          Attachments: [
+            {
+              FileName: 'rental.txt',
+              RawContent: Buffer.from('Rental R-1001').toString('base64'),
+              ContentType: 'text/plain',
+            },
+            {
+              FileName: 'logo.png',
+              RawContent: 'iVBORw==',
+              ContentType: 'image/png',
+              ContentDisposition: 'INLINE',
+              ContentId: 'logo',
+            },
+          ],
+        },
+      },
+      EmailTags: [
+        { Name: 'rental', Value: 'true' },
+        { Name: 'kind', Value: 'receipt' },
+      ],
+      ConfigurationSetName: 'receipts',
+    });
+  });
+
+  test('[3.1.2] a message to bcc only is sent; an answer without an id fails', async () => {
+    const email = await connected();
+    await email.send({ to: [], bcc: 'audit@velo.example', subject: 'Hi', text: 'Hello' });
+    testMatch.like(api.requests().at(-1)?.body, {
+      Destination: { BccAddresses: ['audit@velo.example'] },
+    });
+    api.next.push({ body: {} });
+    await assert.rejects(
+      email.send({ to: 'zofia.wojcik@mail.example', subject: 'Hi', text: 'Hello' }),
+      EmailProviderError,
+    );
+  });
+});
+
+describe('[3.2] errors', () => {
+  test('[3.2.1] the names of SES and AWS first, then the status', async () => {
+    const email = await connected();
+    const cases: [number, string, EmailErrorClass][] = [
+      [400, 'MessageRejected', EmailRejectedError],
+      [400, 'BadRequestException', EmailRejectedError],
+      [400, 'MailFromDomainNotVerifiedException', EmailAuthenticationError],
+      [400, 'AccountSuspendedException', EmailAuthenticationError],
+      [404, 'NotFoundException', EmailAuthenticationError],
+      [403, 'UnrecognizedClientException', EmailAuthenticationError],
+      [403, 'SignatureDoesNotMatch', EmailAuthenticationError],
+      [403, 'AccessDeniedException', EmailAuthenticationError],
+      [429, 'TooManyRequestsException', EmailQuotaError],
+      [400, 'LimitExceededException', EmailQuotaError],
+      [400, 'SendingPausedException', EmailQuotaError],
+      [400, 'ThrottlingException', EmailQuotaError],
+      [503, 'ServiceUnavailable', EmailUnavailableError],
+      [500, 'InternalFailure', EmailProviderError],
+      [422, 'SomethingNewException', EmailRejectedError],
+      [502, 'SomethingNewException', EmailUnavailableError],
+    ];
+    for (const [status, name, cls] of cases) {
+      api.next.push(errorOf(status, name));
+      const e = await testTool.rejectionOf(email.send(MESSAGE));
+      assert.ok(e instanceof cls, `${String(status)} ${name}: ${String(e)}`);
+    }
+  });
+
+  test('[3.2.2] a server nothing listens on is unavailable', async () => {
+    const email = EmailSes.configure({
+      region: 'eu-west-1',
+      ...FAKE_CREDENTIALS,
+      endpoint: 'http://127.0.0.1:9',
+    }).attach();
+    await email.connect();
+    await assert.rejects(
+      email.send({
+        from: 'noreply@velo.example',
+        to: 'zofia.wojcik@mail.example',
+        subject: 'Hi',
+        text: 'Hello',
+      }),
+      EmailUnavailableError,
+    );
+  });
+});
+
+describe('[3.3] package', () => {
+  test('[3.3.1] the config', () => {
+    assert.equal(EMAIL_SES_CONFIG, 'leyyo.email.ses.EmailSesConfig');
+    assert.equal(typeof EmailSesConfig, 'function');
+  });
+});
