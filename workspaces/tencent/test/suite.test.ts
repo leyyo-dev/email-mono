@@ -1,6 +1,6 @@
 import { EmailTencent } from '@leyyo/email-tencent';
 import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing';
-import { useFakeApi, type FakeAnswer } from './fake-api.ts';
+import { attachFetch, useFakeApi, type FakeAnswer } from './fake-api.ts';
 import { errorOf, KEYS, sentOf } from './tencent-api.ts';
 
 /** Tencent's answer for each failure the suite asks for. */
@@ -17,6 +17,7 @@ const api = useFakeApi(() => sentOf(api.delivered));
 
 // The behaviour of every driver, against a fake of Tencent Cloud SES's API 3.0.
 emailSuite(1, async () => {
+  attachFetch();
   const email = EmailTencent.create('suite')
     .configure({
       ...KEYS,

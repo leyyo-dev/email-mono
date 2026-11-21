@@ -1,4 +1,4 @@
-import type { HookSet } from '@leyyo/core';
+import { BaseError, type HookSet } from '@leyyo/core';
 import {
   EMAIL_CALL_TIMEOUT_MS,
   EmailAuthenticationError,
@@ -16,25 +16,34 @@ import {
   type EmailSettings,
   type WireEmail,
 } from '@leyyo/email';
-import tencentcloud from 'tencentcloud-sdk-nodejs-ses';
+import {
+  HttpClient,
+  HttpClientCanceledError,
+  HttpClientNetworkError,
+  HttpClientTimeoutError,
+} from '@leyyo/http';
+import { tencentCloudSigner } from '@leyyo/http-signers';
 import {
   EMAIL_TENCENT_ENDPOINT,
   EmailTencentConfig,
   type EmailTencentOptions,
 } from './config/tencent.config.ts';
 
-/** The client of the Tencent Cloud SDK for SES (API version 2020-10-02). */
-const SesClient = tencentcloud.ses.v20201002.Client;
+/** The native client: an `HttpClient` of `@leyyo/http` that signs with TC3-HMAC-SHA256. */
+export type EmailTencentNative = HttpClient;
 
-/** The native client: the Tencent Cloud SDK's client of SES. */
-export type EmailTencentNative = InstanceType<typeof SesClient>;
+/** The API version of Tencent Cloud SES's `SendEmail`. */
+const VERSION = '2020-10-02';
 
 /** The setup of `EmailTencent`: `.configure(...)`, `.attach()`. */
 export class EmailTencentSetup extends EmailSetup<EmailTencent, EmailTencentOptions> {}
 
-/** The answer of `SendEmail`. */
-interface SendEmailAnswer {
-  readonly MessageId?: unknown;
+/** The answer of Tencent Cloud API 3.0: `Response` with the result or `Error`. */
+interface TencentAnswer {
+  readonly Response?: {
+    readonly MessageId?: unknown;
+    readonly Error?: { readonly Code?: unknown };
+  };
 }
 
 /** The most addresses of `Destination`. */
@@ -96,11 +105,11 @@ const FAMILIES: Readonly<Record<string, EmailErrorClass>> = {
 };
 
 /**
- * Tencent Cloud SES over `SendEmail` of its API 3.0, through the Tencent Cloud SDK
- * (`tencentcloud-sdk-nodejs-ses`): the API is signed with TC3-HMAC-SHA256 in the `Authorization`
- * header, which `HttpClient` of `@leyyo/http` does not let a caller write (`docs/design.md`).
- * `EmailTencent.configure(EMAIL_TENCENT_CONFIG)` reads `EMAIL_TENCENT_*`,
- * `.configure({ secretId, secretKey, region, from })` takes the options.
+ * Tencent Cloud SES over `SendEmail` of its API 3.0, through `HttpClient` of `@leyyo/http`,
+ * without the SDK: every request is signed with TC3-HMAC-SHA256 by `tencentCloudSigner` of
+ * `@leyyo/http-signers` (the client's `signer`). `EmailTencent.configure(EMAIL_TENCENT_CONFIG)`
+ * reads `EMAIL_TENCENT_*`, `.configure({ secretId, secretKey, region, from })` takes the options.
+ * The application attaches an http-client provider (`@leyyo/http-fetch`).
  *
  * The message goes as `Simple` content (base64 HTML and text), which Tencent opens only to the
  * accounts it configured for it; the others send templates only and get
@@ -126,29 +135,33 @@ export class EmailTencent extends EmailBase<EmailTencentNative, EmailTencentOpti
     super('tencent', name, settings, undefined, hooks);
   }
 
-  /** Creates the SDK's client; makes no call (a key allowed only to send may read nothing else). */
+  /** Creates the client; makes no call (a key allowed only to send may read nothing else). */
   protected open(): Promise<EmailTencentNative> {
     const { secretId, secretKey, region, endpoint, callTimeoutMs } = this.resolved();
-    const url = new URL(endpoint ?? EMAIL_TENCENT_ENDPOINT);
-    const limitMs = callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
+    const timeoutMs = callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
     return Promise.resolve(
-      new SesClient({
-        credential: { secretId, secretKey },
-        region,
-        profile: {
-          httpProfile: {
-            protocol: `${url.protocol}//`,
-            endpoint: url.host,
-            // Seconds; 0 leaves the SDK's own limit (60 s).
-            ...(limitMs === 0 ? {} : { reqTimeout: limitMs / 1000 }),
-          },
-        },
+      new HttpClient({
+        name: 'tencent',
+        baseUrl: endpoint ?? EMAIL_TENCENT_ENDPOINT,
+        // A third party: no correlation id, no baggage; only the signature of the key.
+        shouldSendCorrelationId: false,
+        shouldPropagate: false,
+        signer: tencentCloudSigner({
+          secretId,
+          secretKey,
+          service: 'ses',
+          action: 'SendEmail',
+          version: VERSION,
+          region,
+        }),
+        // 0 leaves the time to the client's provider.
+        ...(timeoutMs === 0 ? {} : { timeoutMs }),
       }),
     );
   }
 
   protected disconnect(): Promise<void> {
-    // The SDK's client holds no connection of its own.
+    // The client holds no connection of its own.
     return Promise.resolve();
   }
 
@@ -158,19 +171,17 @@ export class EmailTencent extends EmailBase<EmailTencentNative, EmailTencentOpti
     signal: AbortSignal,
   ): Promise<EmailSent> {
     this._check(wire);
-    let answer: SendEmailAnswer;
-    try {
-      answer = (await native.request('SendEmail', this._requestOf(wire), {
-        signal,
-      })) as SendEmailAnswer;
-    } catch (e) {
-      // The SDK hides why a request it gave up on failed; the signal says it.
-      if (signal.aborted) {
-        throw EmailTimeoutError.from(e, { connection: this.name, op: 'send' });
-      }
-      throw e;
+    const { body } = await native.post<TencentAnswer | undefined>('', this._requestOf(wire), {
+      signal,
+      retry: false,
+    });
+    // Tencent answers its errors with 200 and Response.Error.
+    const code = this._codeOf(body);
+    if (code !== undefined) {
+      const cls = this._classOfCode(code);
+      throw new cls({ connection: this.name, op: 'send', errorCode: code });
     }
-    const id = answer.MessageId;
+    const id = body?.Response?.MessageId;
     if (typeof id !== 'string' || id === '') {
       throw new EmailProviderError({ connection: this.name, op: 'send' });
     }
@@ -178,28 +189,46 @@ export class EmailTencent extends EmailBase<EmailTencentNative, EmailTencentOpti
   }
 
   protected errorClassOf(e: unknown): EmailErrorClass | undefined {
-    if (typeof e !== 'object' || e === null) {
-      return undefined;
+    // The signal of the send ran out, or the client's own limit.
+    if (e instanceof HttpClientTimeoutError || e instanceof HttpClientCanceledError) {
+      return EmailTimeoutError;
     }
-    if ('code' in e && typeof e.code === 'string' && e.code !== '') {
-      return this._classOfCode(e.code);
-    }
-    if ('httpCode' in e && typeof e.httpCode === 'number') {
-      return this.classOfStatus(e.httpCode);
-    }
-    // No answer: the SDK keeps only the message of the error of its HTTP library.
-    if ('requestId' in e) {
-      const message = 'message' in e && typeof e.message === 'string' ? e.message : '';
-      return /timeout|timed out|abort/i.test(message) ? EmailTimeoutError : EmailUnavailableError;
-    }
-    return undefined;
-  }
-
-  /** The class of an error code: Node's socket codes, Tencent's codes, then their families. */
-  private _classOfCode(code: string): EmailErrorClass {
-    if (this.isNetworkCode(code)) {
+    if (e instanceof HttpClientNetworkError) {
       return EmailUnavailableError;
     }
+    if (!(e instanceof BaseError)) {
+      return undefined;
+    }
+    // An error status: Tencent's code when its body has one, else the status.
+    const code = this._codeOf(e.sensitive['body']);
+    if (code !== undefined) {
+      return this._classOfCode(code);
+    }
+    const status = e.params['status'];
+    return typeof status === 'number' ? this.classOfStatus(status) : undefined;
+  }
+
+  /** `Response.Error.Code` of an answer; `undefined` when it has none. */
+  private _codeOf(answer: unknown): string | undefined {
+    if (typeof answer !== 'object' || answer === null || !('Response' in answer)) {
+      return undefined;
+    }
+    const { Response: response } = answer;
+    if (typeof response !== 'object' || response === null || !('Error' in response)) {
+      return undefined;
+    }
+    const { Error: error } = response;
+    return typeof error === 'object' &&
+      error !== null &&
+      'Code' in error &&
+      typeof error.Code === 'string' &&
+      error.Code !== ''
+      ? error.Code
+      : undefined;
+  }
+
+  /** The class of an error code: Tencent's codes, then their families. */
+  private _classOfCode(code: string): EmailErrorClass {
     return CODES[code] ?? FAMILIES[code.split('.')[0] ?? ''] ?? EmailProviderError;
   }
 

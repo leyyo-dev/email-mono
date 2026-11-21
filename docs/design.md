@@ -23,9 +23,9 @@ metrics and mapped errors. Decided 2026-11-21.
 | `workspaces/azure`      | `@leyyo/email-azure`      | `EmailAzure`      | `HttpClient` (no SDK)                     | built |
 | `workspaces/yandex`     | `@leyyo/email-yandex`     | `EmailYandex`     | `@leyyo/email-ses` (AWS SDK)              | built |
 | `workspaces/gmail`      | `@leyyo/email-gmail`      | `EmailGmail`      | `HttpClient`, `nodemailer` (MIME)         | built |
-| `workspaces/alibaba`    | `@leyyo/email-alibaba`    | `EmailAlibaba`    | `HttpClient` (no SDK)                     | built |
-| `workspaces/tencent`    | `@leyyo/email-tencent`    | `EmailTencent`    | `tencentcloud-sdk-nodejs-ses`             | built |
-| `workspaces/acs`        | `@leyyo/email-acs`        | `EmailAcs`        | `@azure/core-rest-pipeline`               | built |
+| `workspaces/alibaba`    | `@leyyo/email-alibaba`    | `EmailAlibaba`    | `HttpClient`, `alibabaCloudSigner`        | built |
+| `workspaces/tencent`    | `@leyyo/email-tencent`    | `EmailTencent`    | `HttpClient`, `tencentCloudSigner`        | built |
+| `workspaces/acs`        | `@leyyo/email-acs`        | `EmailAcs`        | `HttpClient`, `azureHmacSigner`           | built |
 | `workspaces/scaleway`   | `@leyyo/email-scaleway`   | `EmailScaleway`   | `HttpClient` (no SDK)                     | built |
 | `workspaces/cloudflare` | `@leyyo/email-cloudflare` | `EmailCloudflare` | `HttpClient` (no SDK)                     | built |
 | `workspaces/oracle`     | `@leyyo/email-oracle`     | `EmailOracle`     | `oci-emaildataplane`, `nodemailer` (MIME) | built |
@@ -140,21 +140,26 @@ metrics and mapped errors. Decided 2026-11-21.
     regions) and refusing before the call what it has not (`EmailInvalidError` with the `field`).
     `emailSuite` takes the fields a driver refuses (`refuses`): its full message leaves them out,
     and a test checks that each one is refused.
-15. **`Authorization` of `HttpClient`** (2026-11-21): `HttpClient` of `@leyyo/http` 2.0 writes
-    `Authorization` itself, only as `Bearer` of its `tokenProvider` or `Basic` of `basicAuth`; a
-    request or client header named `Authorization` is a developer error
-    (`leyyo.http.client.reserved-header`), and neither provider sees the request (its method, path
-    or body). An API that signs each request in that header (Tencent's TC3-HMAC-SHA256, ACS's
-    HMAC-SHA256 of the access key, Alibaba's ACS3-HMAC-SHA256, AWS's SigV4, OCI's signature)
-    cannot go through it. So:
-    - a signature that can go elsewhere goes there: Alibaba's RPC signature (version 1.0) is a
-      parameter, so DirectMail stays on `HttpClient`;
-    - a bearer token goes through `tokenProvider`: Gmail (a JWT exchanged for a token), Graph;
-    - a signature that needs the header takes the vendor's HTTP layer, as SES took the AWS SDK:
-      Tencent the Tencent Cloud SDK, ACS the pipeline of the Azure SDK, Oracle the OCI SDK.
-      A request signer of `HttpClient` (a hook that gets the method, the URL, the headers and the body
-      and returns the headers to add) would bring Tencent, ACS and the others back to it; that is a
-      change of leyyo/http-mono.
+15. **`Authorization` of `HttpClient`** (2026-11-21, updated 2026-11-22): `HttpClient` of
+    `@leyyo/http` writes `Authorization` itself; a request or client header named `Authorization`
+    is a developer error (`leyyo.http.client.reserved-header`). Up to 2.0.22 it wrote it only as
+    `Bearer` of its `tokenProvider` or `Basic` of `basicAuth`, so an API that signs each request in
+    that header could not go through it, and Tencent, ACS and Oracle took their vendors' HTTP
+    layers, as SES took the AWS SDK. `@leyyo/http` 2.0.23 adds `signer` (`HttpClientConfig`): a
+    `RequestSigner` that gets the method, the URL, the headers and the encoded body before every
+    try and gives the headers to add, `Authorization` among them; `@leyyo/http-signers` 0.1 has the
+    signers of the clouds (`tencentCloudSigner`, `azureHmacSigner`, `alibabaCloudSigner`,
+    `huaweiCloudSigner`, `huaweiWsseSigner`, `awsSigV4Signer`), on `node:crypto` only. So:
+    - a signature in the header goes through `signer`: Tencent's TC3-HMAC-SHA256 (decision 26),
+      ACS's HMAC-SHA256 of the access key (decision 27), Alibaba's ACS3-HMAC-SHA256 (decision 28);
+    - a bearer token goes through `tokenProvider`: Gmail (a JWT exchanged for a token), Graph, ACS
+      with Entra ID; a client has one kind of authentication, so a driver picks it by its options;
+    - the exception for a vendor's HTTP layer stays only where the signer is not the whole reason:
+      Amazon SES and Yandex Postbox keep the AWS SDK for its credential chain (decision 29), and
+      Oracle keeps the OCI SDK, since OCI's request signature is not among the signers
+      (decision 30).
+      `@leyyo/http-signers` is a peer and a dev dependency of the drivers that use it, like
+      `@leyyo/http` (one copy per process).
 16. **Gmail: one token per sending mailbox** (2026-11-21): domain-wide delegation makes a token
     for one mailbox (`sub` of the JWT), so the driver keeps one per mailbox; the token provider of
     the one Gmail client reads the mailbox of the send on its way from an `AsyncLocalStorage`.
@@ -171,17 +176,19 @@ metrics and mapped errors. Decided 2026-11-21.
     options keep the shape of `EmailSesOptions` (the keys optional in the type, checked when the
     connection opens: `leyyo.email.yandex.missing-key`), since the static `create` of a subclass
     must fit the parent's.
-18. **Alibaba DirectMail over the RPC signature** (2026-11-21): `SingleSendMail` with the
-    signature version 1.0 (HMAC-SHA1) in the form body, through `HttpClient`. The API has no `cc`
+18. **Alibaba DirectMail over the RPC signature** (2026-11-21; the signature replaced by
+    decision 28): `SingleSendMail` with the signature version 1.0 (HMAC-SHA1) in the form body,
+    through `HttpClient`. The API has no `cc`
     and no files (only Alibaba's new SDKs upload them), at most 2 `bcc`, 100 `to`, 10 headers
     (`List-Unsubscribe`, `X-User-*`), so the rest is refused; SMTP covers it. The id is `EnvId`
     (the sending in DirectMail's records), `RequestId` without it.
-19. **Tencent Cloud SES through its SDK** (2026-11-21): TC3-HMAC-SHA256 needs the `Authorization`
+19. **Tencent Cloud SES through its SDK** (2026-11-21; replaced by decision 26): TC3-HMAC-SHA256 needs the `Authorization`
     header (decision 15). Its older HmacSHA256 signature in the form body would fit `HttpClient`,
     but Tencent limits such a request to 1 MB (TC3: 10 MB), which would cut the 4 MB of files SES
     takes; so the SDK, with `reqTimeout` and the send's `signal`. Tencent sends templates by
     default (decision 25); `Simple` content is open only to accounts Tencent configured for it.
-20. **ACS over the Azure SDK's HTTP pipeline, not `@azure/communication-email`** (2026-11-21):
+20. **ACS over the Azure SDK's HTTP pipeline, not `@azure/communication-email`** (2026-11-21;
+    the pipeline replaced by decision 27, the rest stands):
     the access key signs in `Authorization` (decision 15). `@azure/communication-email` 1.1 sends
     through a long-running-operation poller whose `beginSend` always reads the operation once after
     the `202`, a second request against the resource's status limit for every message, and retries
@@ -259,6 +266,55 @@ accounts/{accountId}/email/sending/send` of the API v4 with the API token as a b
     - The shared suite sends a template message (`templateId`, `templateSubject` of its target)
       unless the driver refuses it, and checks that a body next to a template never reaches the
       driver; a live test of a mapping driver sends one with `EMAIL_{DRIVER}_TEST_TEMPLATE_ID`.
+
+26. **Tencent Cloud SES over `HttpClient`** (2026-11-22): `tencentcloud-sdk-nodejs-ses` is gone;
+    one `HttpClient` per connection with `tencentCloudSigner` (service `ses`, action `SendEmail`,
+    version `2020-10-02`, the connection's region) sends the JSON of `SendEmail` to `/` of the
+    endpoint. TC3 keeps the 10 MB limit of a request, so the 4 MB of files stay; the older
+    HmacSHA256 signature in the form body (1 MB) is still not used. Tencent answers its errors with
+    `200` and `Response.Error`: the driver fails such an answer by its code (the codes and families
+    of before); an error status maps by the code of its body, then the status. A request with no
+    answer is now `HttpClientTimeoutError` or `HttpClientNetworkError`, no longer guessed from the
+    message the SDK kept. Before the SDK was removed, `Sign.sign3` of
+    `tencentcloud-sdk-nodejs-common` 4.1.220 (under `tencentcloud-sdk-nodejs-ses` 4.1.271) and
+    `tencentCloudSigner` gave the same `Authorization` for a fixed `SendEmail` request, key and
+    time; that value is a fixed vector of the driver's tests, which run without the SDK.
+27. **ACS over `HttpClient`** (2026-11-22): `@azure/core-rest-pipeline` and
+    `@azure/communication-common` are gone. With a connection string, `parseAzureConnectionString`
+    reads it and `azureHmacSigner` signs every request; with Entra ID, `oidcClientCredentials` is
+    the `tokenProvider`, as before. The request, the answer and the operation id are those of
+    decision 20 (one `POST emails:send`, no polling). An error code is read from `error.code` of the
+    body only: `HttpClient` keeps no headers of an error answer, so `x-ms-error-code` alone (an
+    answer without a body) falls to the status. Plain `http:` is refused at connect unless it is
+    this machine (`leyyo.email.acs.insecure-endpoint`), as the pipeline refused it. Before the
+    Azure packages were removed, the policy of `@azure/communication-common` 2.5.0 (with
+    `@azure/core-rest-pipeline` 1.25.1) and `azureHmacSigner` gave the same `x-ms-date`,
+    `x-ms-content-sha256` and `Authorization` for a fixed request, key and time; those values are
+    a fixed vector of the driver's tests.
+28. **Alibaba DirectMail on signature V3** (2026-11-22): Alibaba Cloud's SDK documents mark the
+    RPC request syntax and signature V2 (HMAC-SHA1 in the parameters) as discontinued and send
+    callers to V3 (ACS3-HMAC-SHA256), which takes RPC-style APIs with the parameters of
+    `in: formData` in a form body. DirectMail takes it: Alibaba's own SDK of the API,
+    `@alicloud/dm20151123` 1.11, sends `SingleSendMail` with V3 by default (`callApi` →
+    `doRequest` of `@alicloud/openapi-client`, `style: RPC`, `reqBodyType: formData`, every
+    parameter of the call in the form body, none in the query, no `RegionId`). So the driver sends
+    that form body with `alibabaCloudSigner` (`x-acs-action`, `x-acs-version` `2015-11-23`), and
+    the common parameters of V2 (`Format`, `AccessKeyId`, `Signature*`, `Timestamp`, `RegionId`) are
+    gone; `regionId` of the options went with them (the address of the region's API says the
+    region; a breaking change of 0.1). Before it was written, `getAuthorization` of
+    `@alicloud/openapi-util` (what that SDK signs with) and `alibabaCloudSigner` gave the same
+    `Authorization` for a fixed `SingleSendMail` form body, key, time and nonce; that value is a
+    fixed vector of the driver's tests, which run without the SDK. No account was at hand, so a
+    real send is still to be seen by the live test (`test/live.test.ts`).
+29. **SES and Yandex Postbox keep the AWS SDK** (2026-11-22): `awsSigV4Signer` could sign SES's
+    requests, but SigV4 was only half of decision 8: the AWS SDK brings AWS's credential chain
+    (profiles, ECS and EC2 roles, the web identity of a Kubernetes service account, refreshed as
+    they expire), which a signer does not. `@leyyo/email-ses` and `@leyyo/email-yandex` (which
+    extends it) stay on `@aws-sdk/client-sesv2`.
+30. **Oracle keeps the OCI SDK** (2026-11-22): OCI's request signature (draft-cavage HTTP
+    signatures with the API signing key, RSA-SHA256 over chosen headers) is not among the signers of
+    `@leyyo/http-signers` 0.1, so `@leyyo/email-oracle` stays on `oci-emaildataplane` (decision
+    24). A signer of it in leyyo/http-mono would bring the driver to `HttpClient`.
 
 ## Drivers
 
@@ -399,22 +455,24 @@ passed on, the provider's own error first and `classOfStatus` after it).
   it again. Token errors of Google (a 4xx: `invalid_grant`, `unauthorized_client`, `access_denied`)
   are authentication; Gmail's errors by `error.errors[0].reason`, then `error.status`, then the
   status, so a 403 `rateLimitExceeded` is a quota. Tags are dropped (no labels when sending).
-- **Alibaba**: no call at connect. `FromAlias` is the sender's name (15 characters at most),
+- **Alibaba**: `HttpClient` with `alibabaCloudSigner`, signature V3 (decision 28); no call at
+  connect. `FromAlias` is the sender's name (15 characters at most),
   `ReplyToAddress=false` with the message's `ReplyAddress`, the first tag as `TagName`, the headers
   as JSON. Codes by their start: `InvalidAccessKeyId`, `SignatureDoesNotMatch`, `Forbidden`,
   `InvalidMailAddress.NotFound` (an unconfigured sender) authentication, `Throttling` quota,
   `ServiceUnavailable` unavailable, `InternalError` provider. The exported addresses: Hangzhou,
   Singapore, Frankfurt.
-- **Tencent**: no call at connect. Addresses without names (Tencent takes none), an address of `to`
+- **Tencent**: `HttpClient` with `tencentCloudSigner` (decision 26); no call at connect. Addresses without names (Tencent takes none), an address of `to`
   left out of `Bcc`, base64 bodies, headers as JSON in `SmtpHeaders`, inline files as ordinary
   attachments, tags dropped; 50 `to`, 20 `cc`, 20 `bcc`, 10 files, 4 MB refused before the call.
-  Codes exactly, then by family; the SDK hides the cause of a request with no answer, so the
-  send's signal or the message tells a timeout from an unreachable server.
-- **ACS**: the key or Entra ID; no call at connect with the key, the first token with Entra ID.
+  Codes exactly, then by family, also on a `200` with `Response.Error`; then the status.
+- **ACS**: `HttpClient` with `azureHmacSigner` or the Entra ID token (decision 27); no call at connect with the key, the first token with Entra ID.
   Plain `http:` only to the loopback (the tests). 50 recipients and 7.5 MB of files refused before
   the call; tags dropped; the operation's id is the `messageId`.
 - Tests: fakes on local HTTP servers for each (Google's token endpoint verifies the JWT with the
-  public key; Alibaba's and ACS's fakes compute the signature again apart from the drivers); a
+  public key; the fakes of Alibaba, Tencent and ACS compute the signature again apart from the
+  drivers and the signers, and the tests of Alibaba, Tencent and ACS keep a vector made with the
+  vendor's SDK); a
   `test/live.test.ts` per driver sends one real message when its `EMAIL_{DRIVER}_*` and
   `EMAIL_{DRIVER}_TEST_TO` are set.
 - **Scaleway**: no call at connect; `type` of its errors (`denied_authentication`,

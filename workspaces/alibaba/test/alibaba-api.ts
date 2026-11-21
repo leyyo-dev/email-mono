@@ -1,5 +1,5 @@
 import type { TestHttpReply, TestHttpRequest } from '@leyyo/test';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 
 /** The AccessKey of the tests. */
 export const KEYS = { accessKeyId: 'LTAIvelo', accessKeySecret: 'velo-secret' };
@@ -10,24 +10,35 @@ export function paramsOf(request: TestHttpRequest): Readonly<Record<string, stri
 }
 
 /**
- * Whether the `Signature` of a request is right: computed again here, apart from the driver's
- * code, from the parameters and the secret.
+ * Whether a request carries the signature V3 (ACS3-HMAC-SHA256) of the tests' key: computed again
+ * here, apart from the driver's and the signer's code, as Alibaba Cloud documents it (`host`,
+ * `content-type` and the `x-acs-*` headers signed, the body by its SHA-256).
  */
 export function isSigned(request: TestHttpRequest, secret = KEYS.accessKeySecret): boolean {
-  const { Signature: signature, ...params } = paramsOf(request);
-  const encode = (v: string): string =>
-    encodeURIComponent(v).replace(
-      /[!'()*]/g,
-      (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
-    );
-  const query = Object.keys(params)
-    .sort()
-    .map((k) => `${encode(k)}=${encode(params[k] ?? '')}`)
-    .join('&');
-  const expected = createHmac('sha1', `${secret}&`)
-    .update(`POST&%2F&${encode(query)}`)
-    .digest('base64');
-  return signature === expected;
+  const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+  if (request.headers['x-acs-content-sha256'] !== sha256(request.text)) {
+    return false;
+  }
+  const names = Object.keys(request.headers)
+    .filter((n) => n === 'host' || n === 'content-type' || n.startsWith('x-acs-'))
+    .sort();
+  const canonicalHeaders = names.map((n) => `${n}:${String(request.headers[n]).trim()}\n`).join('');
+  const [path = '/', query = ''] = request.url.split('?');
+  const canonical = [
+    request.method,
+    path,
+    query,
+    canonicalHeaders,
+    names.join(';'),
+    sha256(request.text),
+  ].join('\n');
+  const signature = createHmac('sha256', secret)
+    .update(`ACS3-HMAC-SHA256\n${sha256(canonical)}`)
+    .digest('hex');
+  return (
+    request.headers.authorization ===
+    `ACS3-HMAC-SHA256 Credential=${KEYS.accessKeyId},SignedHeaders=${names.join(';')},Signature=${signature}`
+  );
 }
 
 /** How DirectMail answers `SingleSendMail`: the ids of the sending and of the request. */

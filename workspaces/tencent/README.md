@@ -25,6 +25,7 @@
 🟩 tencent
 🟩 tencent-cloud
 🟩 ses
+🟩 http
 
 🟦 typescript
 
@@ -34,15 +35,18 @@
 # @leyyo/email-tencent
 
 The [Tencent Cloud SES](https://www.tencentcloud.com/products/ses) driver of the Leyyo e-mail
-senders: `SendEmail` of its API 3.0 (version `2020-10-02`) through the Tencent Cloud SDK
-(`tencentcloud-sdk-nodejs-ses`). The API is signed with TC3-HMAC-SHA256 in the `Authorization`
-header, which `HttpClient` of `@leyyo/http` does not let a caller write, so this driver, like the
-SES driver, uses the vendor's SDK (`docs/design.md`). It extends `EmailBase` of `@leyyo/email`, so
-it has the same `send`, setup, health check, metrics and errors as every e-mail driver.
+senders: `SendEmail` of its API 3.0 (version `2020-10-02`) through `HttpClient` of `@leyyo/http`,
+without Tencent's SDK. Every request is signed with TC3-HMAC-SHA256 by `tencentCloudSigner` of
+`@leyyo/http-signers`, the client's `signer`. It extends `EmailBase` of `@leyyo/email`, so it has
+the same `send`, setup, health check, metrics and errors as every e-mail driver. The application
+attaches an http-client provider (`@leyyo/http-fetch`) and installs the peers `@leyyo/http` and
+`@leyyo/http-signers`.
 
 ```ts
+import { FetchProvider } from '@leyyo/http-fetch';
 import { EMAIL_TENCENT_CONFIG, EmailTencent } from '@leyyo/email-tencent';
 
+FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailTencent.configure(EMAIL_TENCENT_CONFIG); // `main`, EMAIL_TENCENT_*
 ```
 
@@ -55,7 +59,7 @@ EmailTencent.configure(EMAIL_TENCENT_CONFIG); // `main`, EMAIL_TENCENT_*
 | `from`          | `FROM`            | none                              | the sender of the messages that give none                                       |
 | `triggerType`   | `TRIGGER_TYPE`    | Tencent's (`0`)                   | `1` for triggered messages (codes, receipts), `0` for others                    |
 | `unsubscribe`   | `UNSUBSCRIBE`     | Tencent's                         | the language of the unsubscribe link Tencent adds, `0` none                     |
-| `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute                          | one send; also the SDK's request limit; `0` for the SDK's 60 s                  |
+| `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute                          | one send; also the client's limit; `0` for none                                 |
 
 The key, the region and the endpoint are sealed; the key is a secret. An account of Tencent Cloud
 International uses `EMAIL_TENCENT_INTL_ENDPOINT` (`https://ses.intl.tencentcloudapi.com`; its
@@ -72,9 +76,14 @@ configured for it** on request; another account gets `FailedOperation.WithOutPer
 
 ## How it sends
 
-- **Signature**: the SDK signs with TC3-HMAC-SHA256 (`X-TC-Action: SendEmail`, `X-TC-Version`,
-  `X-TC-Region`, `X-TC-Timestamp`). The send's `AbortSignal` is the SDK's `signal`;
-  `callTimeoutMs` is its `reqTimeout`. The SDK tries once.
+- **Signature**: `tencentCloudSigner` signs every request with TC3-HMAC-SHA256 (service `ses`;
+  `X-TC-Action: SendEmail`, `X-TC-Version: 2020-10-02`, `X-TC-Region`, `X-TC-Timestamp`) in
+  `Authorization`; the body is JSON (`Content-Type: application/json`), sent to `/` of the
+  endpoint. The signature equals the one of Tencent's own SDK (a test keeps a vector made with
+  `tencentcloud-sdk-nodejs-common` 4.1.220).
+- **The client**: one `HttpClient` per connection, without correlation id, baggage or retries
+  (`retry: false`); the send's `AbortSignal` is passed on and `callTimeoutMs` is the client's
+  `timeoutMs`.
 - **Fields**: `FromEmailAddress` is `Name <address>` (Tencent's form of an alias; a name with a `:`
   is refused, `field: 'from'`). `Destination`, `Cc` and `Bcc` are **addresses without names**
   (Tencent takes none); an address of `to` is not repeated in `Bcc` (Tencent refuses it). `ReplyToAddresses`
@@ -98,7 +107,8 @@ configured for it** on request; another account gets `FailedOperation.WithOutPer
 ## Errors
 
 The `Error.Code` of Tencent's answer, exactly, then its family (the part before the first `.`),
-then the HTTP status (`classOfStatus` of the base):
+then the HTTP status (`classOfStatus` of the base). Tencent answers its errors with `200` and
+`Response.Error`; the driver fails such an answer by its code:
 
 | Tencent                                                                                                                                                                                                                                                             | Error                      |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
@@ -107,23 +117,24 @@ then the HTTP status (`classOfStatus` of the base):
 | another `FailedOperation.*`, `InvalidParameter*`, `MissingParameter`, `UnknownParameter`, `UnsupportedOperation` (a refused address, file, size, link, ...)                                                                                                         | `EmailRejectedError`       |
 | `ResourceUnavailable`, `ResourceInsufficient`; 502, 503; Tencent not reached                                                                                                                                                                                        | `EmailUnavailableError`    |
 | `InternalError`, `FailedOperation.SendEmailErr`; another 5xx; an answer without a `MessageId`                                                                                                                                                                       | `EmailProviderError`       |
-| 408, 504; the SDK's or the call's time limit                                                                                                                                                                                                                        | `EmailTimeoutError`        |
-
-The SDK keeps only the message of an error of its HTTP library (`node-fetch`): a request that got
-no answer is a timeout when the send's signal fired or the message says so, else unavailable.
+| 408, 504; the client's or the call's time limit                                                                                                                                                                                                                     | `EmailTimeoutError`        |
 
 Relied on: [SendEmail](https://www.tencentcloud.com/document/api/1084/39408) (the parameters, the
 limits of recipients and files, `Simple` and templates, the error codes, the international domain
 and region), the data types of SES (`Simple`, `Attachment`), the
-[request structure of API 3.0](https://www.tencentcloud.com/document/product/1084/39391) and the
-types of `tencentcloud-sdk-nodejs-ses` 4.1, read 2026-11-21.
+[request structure of API 3.0](https://www.tencentcloud.com/document/product/1084/39391), the
+[TC3-HMAC-SHA256 signature](https://www.tencentcloud.com/document/api/213/33224) and the types of
+`tencentcloud-sdk-nodejs-ses` 4.1, read 2026-11-21; the signature was checked against `Sign.sign3`
+of the SDK 2026-11-22.
 
 ## Tests
 
 `emailSuite` and the driver's own checks run against a fake of the API 3.0 on a local HTTP server
-(`vitestKit.useHttpServer` of `@leyyo/test`), reached through `endpoint` (`http://127.0.0.1:...`)
-with a fixed fake key: the SDK signs every request, the fake answers `{ Response: { MessageId } }`
-or `{ Response: { Error } }`. No test reaches the network.
+(`vitestKit.useHttpServer` of `@leyyo/test`) through `@leyyo/http-fetch`, reached through
+`endpoint` (`http://127.0.0.1:...`) with a fixed fake key: the fake computes the TC3 signature
+again apart from the driver's and the signer's code, and answers `{ Response: { MessageId } }` or
+`{ Response: { Error } }`. A fixed vector made with Tencent's SDK checks the signature of a
+`SendEmail` request. No test reaches the network.
 
 `test/live.test.ts` sends one real message through Tencent Cloud SES when these are all set, and
 is skipped otherwise (the account must be allowed to send without a template);

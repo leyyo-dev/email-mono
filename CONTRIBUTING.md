@@ -33,13 +33,13 @@ package's `src/namespace.ts` (`FQN.of('X')`, prefix `leyyo.email`), made with `l
   provider's SDK; `classOfStatus(status)` of the base maps the statuses after the provider's own
   error names. SMTP is nodemailer, installed and re-exported by its driver only (the Gmail and
   Oracle drivers use its `MailComposer` for MIME). A provider whose API signs every request in the
-  `Authorization` header, which `HttpClient` does not let a caller write, uses the vendor's HTTP
-  layer instead (`docs/design.md` decision 15): Amazon SES and Yandex Postbox the AWS SDK (SigV4,
-  AWS's credential chain), Tencent Cloud its SDK (TC3), ACS the pipeline of the Azure SDK (its
-  access key), Oracle the OCI SDK; always one attempt, the `AbortSignal` passed on, tested through
-  the SDK's endpoint against a fake on a local HTTP server. A signature that can go elsewhere
-  (Alibaba's RPC signature in the form body) and a bearer token (`tokenProvider`) stay on
-  `HttpClient`.
+  `Authorization` header goes through `HttpClient` too, with its `signer` from
+  `@leyyo/http-signers` (`docs/design.md` decision 15): Tencent Cloud (`tencentCloudSigner`), ACS
+  (`azureHmacSigner`), Alibaba Cloud (`alibabaCloudSigner`); a bearer token goes through
+  `tokenProvider`. Only two drivers keep the vendor's SDK: Amazon SES and Yandex Postbox the AWS
+  SDK (for AWS's credential chain, decision 29) and Oracle the OCI SDK (OCI's signature is not
+  among the signers, decision 30); always one attempt, the `AbortSignal` passed on, tested through
+  the SDK's endpoint against a fake on a local HTTP server.
 - A provider whose domain or account lives in one region (Mailgun, SparkPost) is reached through
   `baseUrl`; the package exports the address of each region (`EMAIL_{DRIVER}_EU_BASE_URL`).
 - A driver maps every error of its library in `errorClassOf`, also an error of the platform

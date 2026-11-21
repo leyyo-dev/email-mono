@@ -17,6 +17,7 @@
 🟩 azure
 🟩 azure-communication-services
 🟩 acs
+🟩 http
 
 🟦 typescript
 
@@ -27,19 +28,21 @@
 
 The [Azure Communication Services Email](https://learn.microsoft.com/azure/communication-services/concepts/email/email-overview)
 driver of the Leyyo e-mail senders: `POST {endpoint}/emails:send` of its REST API with the access
-key of the resource (HMAC-SHA256) or an Entra ID application token. The access key's signature goes
-in the `Authorization` header, which `HttpClient` of `@leyyo/http` does not let a caller write, so
-the request goes through the HTTP pipeline of the Azure SDK (`@azure/core-rest-pipeline`, with the
-signing policy of `@azure/communication-common`), not through `@azure/communication-email`
-(`docs/design.md`). It extends `EmailBase` of `@leyyo/email`, so it has the same `send`, setup,
+key of the resource (HMAC-SHA256) or an Entra ID application token, through `HttpClient` of
+`@leyyo/http`, without the Azure SDK: the access key signs every request with `azureHmacSigner` of
+`@leyyo/http-signers` (the client's `signer`), the Entra ID token is the client's `tokenProvider`
+(`docs/design.md`). The application attaches an http-client provider (`@leyyo/http-fetch`) and
+installs the peers `@leyyo/http` and `@leyyo/http-signers`. It extends `EmailBase` of `@leyyo/email`, so it has the same `send`, setup,
 health check, metrics and errors as every e-mail driver.
 
 For the company's own Microsoft 365 mailboxes, use `@leyyo/email-azure` (Microsoft Graph); ACS is
 Azure's bulk sender with its own domains and sender addresses.
 
 ```ts
+import { FetchProvider } from '@leyyo/http-fetch';
 import { EMAIL_ACS_CONFIG, EmailAcs } from '@leyyo/email-acs';
 
+FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailAcs.configure(EMAIL_ACS_CONFIG); // `main`, EMAIL_ACS_*
 ```
 
@@ -58,7 +61,10 @@ EmailAcs.configure(EMAIL_ACS_CONFIG); // `main`, EMAIL_ACS_*
 | `callTimeoutMs`                  | `CALL_TIMEOUT_MS`                   | 1 minute                             | one send; also the request's limit; `0` for none            |
 
 Give either `connectionString`, or `endpoint` with `tenantId`, `clientId` and `clientSecret`;
-without either the start stops (`leyyo.email.acs.missing-credentials`). Every option but `from`,
+without either the start stops (`leyyo.email.acs.missing-credentials`); a broken connection
+string stops it too (`leyyo.http.signers.invalid-connection-string`, naming what is missing).
+An endpoint with plain `http:` is refused unless it is this machine
+(`leyyo.email.acs.insecure-endpoint`). Every option but `from`,
 the tracking and the limits is sealed.
 
 ## Setting up the resource
@@ -74,16 +80,18 @@ the tracking and the limits is sealed.
 
 ## How it sends
 
-- **Authentication**: with the connection string, the policy of `@azure/communication-common` signs
-  every request (`x-ms-date`, `x-ms-content-sha256`,
-  `Authorization: HMAC-SHA256 SignedHeaders=x-ms-date;host;x-ms-content-sha256&Signature=...`).
-  With Entra ID, `oidcClientCredentials` of `@leyyo/http` takes the token (scope
-  `https://communication.azure.com/.default`, kept until a minute before it expires) and a policy
-  writes it as a bearer token; the application then attaches an http-client provider
-  (`@leyyo/http-fetch`) for the token requests.
-- **The pipeline** has only that policy: no retries (`docs/design.md`), no logging, no telemetry.
-  The send's `AbortSignal` and `callTimeoutMs` go on the request. Plain `http:` is allowed only to
-  this machine (`localhost`, `127.0.0.1`: a test server).
+- **Authentication**: a client has one kind, picked by the options. With the connection string
+  (read by `parseAzureConnectionString`), `azureHmacSigner` signs every request (`x-ms-date`,
+  `x-ms-content-sha256`,
+  `Authorization: HMAC-SHA256 SignedHeaders=x-ms-date;host;x-ms-content-sha256&Signature=...`);
+  the signature equals the one of the Azure SDK's policy (a test keeps a vector made with
+  `@azure/communication-common` 2.5.0). With Entra ID, `oidcClientCredentials` of `@leyyo/http`
+  takes the token (scope `https://communication.azure.com/.default`, kept until a minute before it
+  expires), the client's `tokenProvider`.
+- **The client**: one `HttpClient` per connection, without correlation id, baggage or retries
+  (`retry: false`, `docs/design.md`). The send's `AbortSignal` is passed on and `callTimeoutMs` is
+  the client's `timeoutMs`. Plain `http:` is allowed only to this machine (`localhost`,
+  `127.0.0.1`: a test server).
 - **Connect**: with the key, no call (ACS has no call every sender may make); with Entra ID, the
   first token within `connectTimeoutMs` (a wrong tenant, client or secret stops the start). `ping`
   asks the token provider again with Entra ID, else only checks that the connection is open.
@@ -110,7 +118,7 @@ the tracking and the limits is sealed.
 
 ## Errors
 
-ACS's `error.code` (or `x-ms-error-code`) first, then the status (`classOfStatus` of the base):
+ACS's `error.code` of the answer's body first, then the status (`classOfStatus` of the base):
 
 | ACS / Entra ID                                                                                                                   | Error                      |
 | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
@@ -126,15 +134,18 @@ Relied on: [Email - Send](https://learn.microsoft.com/rest/api/communication/ema
 [custom headers](https://learn.microsoft.com/azure/communication-services/concepts/email/email-headers),
 [service limits](https://learn.microsoft.com/azure/communication-services/concepts/service-limits)
 (50 recipients, 10 MB, the rates), the code of `@azure/communication-common` (the HMAC policy) and
-of `@azure/communication-email` 1.1 (its `beginSend` always polls once), read 2026-11-21. The
+of `@azure/communication-email` 1.1 (its `beginSend` always polls once), read 2026-11-21; the
+signature was checked against the policy of `@azure/communication-common` 2.5.0 on 2026-11-22. The
 error codes beyond the statuses are not listed by Microsoft; those in the table are the ones
 seen in its samples.
 
 ## Tests
 
 `emailSuite` and the driver's own checks run against fakes of the Email API and of Entra ID's
-token endpoint on local HTTP servers (`vitestKit.useHttpServer` of `@leyyo/test`); the fake checks
-the HMAC-SHA256 signature again apart from the driver's code. No test reaches the network.
+token endpoint on local HTTP servers (`vitestKit.useHttpServer` of `@leyyo/test`) through
+`@leyyo/http-fetch`; the fake checks the HMAC-SHA256 signature again apart from the driver's and
+the signer's code, and a fixed vector made with the Azure SDK checks the signature of an
+`emails:send` request. No test reaches the network.
 
 `test/live.test.ts` sends one real message through ACS when these are set, and is skipped
 otherwise:

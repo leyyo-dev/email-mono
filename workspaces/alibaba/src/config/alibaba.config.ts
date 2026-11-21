@@ -29,8 +29,6 @@ export interface EmailAlibabaOptions extends EmailOptions {
    * package exports Singapore's and Frankfurt's. Sender addresses live in one region only.
    */
   readonly baseUrl?: string | undefined;
-  /** `RegionId` of every request (`ap-southeast-1`); none when missing (the address says it). */
-  readonly regionId?: string | undefined;
   /** Whether DirectMail tracks opens and clicks (`ClickTrace`); its default (off) when missing. */
   readonly clickTrace?: boolean | undefined;
   /** The dedicated IP pool messages go out through (`IpPoolId`); the shared pool when missing. */
@@ -46,7 +44,8 @@ export interface EmailAlibabaOptions extends EmailOptions {
 
 /**
  * The config of an Alibaba Cloud DirectMail connection, `EMAIL_ALIBABA_*`, read only when a
- * connection uses it (`.configure(EMAIL_ALIBABA_CONFIG)`). The driver uses no SDK.
+ * connection uses it (`.configure(EMAIL_ALIBABA_CONFIG)`). The driver uses no SDK; the address
+ * names the region (signature V3 has no `RegionId`).
  */
 @Config(EMAIL_ALIBABA_CONFIG, { prefix: 'EMAIL_ALIBABA', onDemand: true })
 export class EmailAlibabaConfig implements EmailAlibabaOptions {
@@ -56,8 +55,6 @@ export class EmailAlibabaConfig implements EmailAlibabaOptions {
   @Field('leyyo.core.PlainText') @Secret() @Sealed() accessKeySecret!: string;
   /** `EMAIL_ALIBABA_BASE_URL`: the address of the region's API; Hangzhou's when missing. */
   @Field('leyyo.core.PlainText | undefined') @Sealed() baseUrl: string | undefined;
-  /** `EMAIL_ALIBABA_REGION_ID`: `RegionId` of every request; none when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() regionId: string | undefined;
   /** `EMAIL_ALIBABA_FROM`: the sender address configured in DirectMail, for the messages that give none. */
   @Field('leyyo.core.PlainText | undefined') from: string | undefined;
   /** `EMAIL_ALIBABA_CLICK_TRACE`: whether opens and clicks are tracked. */

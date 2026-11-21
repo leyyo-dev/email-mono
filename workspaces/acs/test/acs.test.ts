@@ -24,6 +24,7 @@ import {
   EmailAcsConfig,
   type EmailAcsOptions,
 } from '@leyyo/email-acs';
+import { azureHmacSigner, parseAzureConnectionString } from '@leyyo/http-signers';
 import { attachFetch, useFakeApi } from './fake-api.ts';
 import {
   acceptedOf,
@@ -48,6 +49,7 @@ afterEach(() => {
 
 /** An ACS connection to the fake with the access key, open. */
 async function connected(extra: Partial<EmailAcsOptions> = {}): Promise<EmailAcs> {
+  attachFetch();
   const email = EmailAcs.configure({
     connectionString: connectionStringOf(api.url()),
     from: 'noreply@velo.example',
@@ -235,6 +237,7 @@ describe('[3.2] errors', () => {
   });
 
   test('[3.2.2] a server nothing listens on, a send that runs out of time', async () => {
+    attachFetch();
     const down = EmailAcs.named('down')
       .configure({
         connectionString: connectionStringOf('http://127.0.0.1:9'),
@@ -325,5 +328,51 @@ describe('[3.3] package', () => {
       'loginUrl',
       'tenantId',
     ]);
+  });
+
+  test('[3.3.4] the signature equals the one of the official Azure SDK', async () => {
+    // A fixed vector made with the access-key policy of the Azure SDK for JavaScript
+    // (createCommunicationAccessKeyCredentialPolicy of @azure/communication-common 2.5.0, with
+    // @azure/core-rest-pipeline 1.25.1) for a POST of emails:send at 2023-11-14T22:13:20Z. The
+    // driver signs with azureHmacSigner of @leyyo/http-signers; the SDK is not needed to run it.
+    const accessKey = Buffer.from('velo-access-key-of-the-tests').toString('base64');
+    const parsed = parseAzureConnectionString(
+      `endpoint=https://velo.communication.azure.com/;accesskey=${accessKey}`,
+    );
+    const body =
+      '{"senderAddress":"noreply@velo.example","content":{"subject":"Hi","plainText":"Hello"},' +
+      '"recipients":{"to":[{"address":"ada@mail.example"}]}}';
+    const signed = await azureHmacSigner({
+      accessKey: parsed.accessKey,
+      now: () => Date.UTC(2023, 10, 14, 22, 13, 20),
+    })({
+      method: 'POST',
+      url: `${parsed.endpoint}emails:send?api-version=2025-09-01`,
+      headers: { 'Content-Type': 'application/json' },
+      body: new TextEncoder().encode(body),
+      isStreamBody: false,
+    });
+    assert.deepEqual(signed, {
+      'x-ms-date': 'Tue, 14 Nov 2023 22:13:20 GMT',
+      'x-ms-content-sha256': 'PX6IS09gvYNVc8w8MqphSaG6eAKi10xU6khVT2EyQh0=',
+      Authorization:
+        'HMAC-SHA256 SignedHeaders=x-ms-date;host;x-ms-content-sha256' +
+        '&Signature=bcRpqhxiT+LhQ2QrQd2Q0Y6ILUkaWWKly565qqVBRQU=',
+    });
+  });
+
+  test('[3.3.5] plain http to another host is a developer error', async () => {
+    attachFetch();
+    const email = EmailAcs.named('insecure')
+      .configure({
+        connectionString: connectionStringOf('http://velo.communication.azure.example'),
+        from: 'noreply@velo.example',
+      })
+      .attach();
+    const e = await testTool.rejectionOf(email.connect());
+    assert.equal(
+      e instanceof DeveloperError ? e.code : undefined,
+      'leyyo.email.acs.insecure-endpoint',
+    );
   });
 });

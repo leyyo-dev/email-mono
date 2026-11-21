@@ -1,6 +1,6 @@
 import { EmailAcs } from '@leyyo/email-acs';
 import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing';
-import { useFakeApi, type FakeAnswer } from './fake-api.ts';
+import { attachFetch, useFakeApi, type FakeAnswer } from './fake-api.ts';
 import { acceptedOf, acsErrorOf, connectionStringOf } from './acs-api.ts';
 
 /** ACS's answer for each failure the suite asks for. */
@@ -17,6 +17,7 @@ const api = useFakeApi(() => acceptedOf(api.delivered));
 
 // The behaviour of every driver, against a fake of the Email API of ACS (access key).
 emailSuite(1, async () => {
+  attachFetch();
   const email = EmailAcs.create('suite')
     .configure({
       connectionString: connectionStringOf(api.url()),

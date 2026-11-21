@@ -34,10 +34,11 @@
 # @leyyo/email-alibaba
 
 The [Alibaba Cloud DirectMail](https://www.alibabacloud.com/product/directmail) driver of the Leyyo
-e-mail senders: `SingleSendMail` of its RPC API, signed with the AccessKey secret (HMAC-SHA1),
-through `HttpClient` of `@leyyo/http`, without Alibaba's SDK. It extends `EmailBase` of
-`@leyyo/email`, so it has the same `send`, setup, health check, metrics and errors as every e-mail
-driver. The application attaches an http-client provider (`@leyyo/http-fetch`).
+e-mail senders: `SingleSendMail` of its RPC API, signed with signature V3 (ACS3-HMAC-SHA256) by
+`alibabaCloudSigner` of `@leyyo/http-signers`, through `HttpClient` of `@leyyo/http`, without
+Alibaba's SDK. It extends `EmailBase` of `@leyyo/email`, so it has the same `send`, setup, health
+check, metrics and errors as every e-mail driver. The application attaches an http-client provider
+(`@leyyo/http-fetch`) and installs the peers `@leyyo/http` and `@leyyo/http-signers`.
 
 ```ts
 import { FetchProvider } from '@leyyo/http-fetch';
@@ -52,7 +53,6 @@ EmailAlibaba.configure(EMAIL_ALIBABA_CONFIG); // `main`, EMAIL_ALIBABA_*
 | `accessKeyId`            | `ACCESS_KEY_ID`            | required                   | the AccessKey id of a RAM user (a secret)                 |
 | `accessKeySecret`        | `ACCESS_KEY_SECRET`        | required                   | the AccessKey secret                                      |
 | `baseUrl`                | `BASE_URL`                 | `https://dm.aliyuncs.com/` | the address of the region's API                           |
-| `regionId`               | `REGION_ID`                | none                       | `RegionId` of every request                               |
 | `from`                   | `FROM`                     | none                       | the sender address of the messages that give none         |
 | `clickTrace`             | `CLICK_TRACE`              | DirectMail's (off)         | track opens and clicks (`ClickTrace`)                     |
 | `ipPoolId`               | `IP_POOL_ID`               | the shared pool            | the dedicated IP pool (`IpPoolId`)                        |
@@ -60,7 +60,8 @@ EmailAlibaba.configure(EMAIL_ALIBABA_CONFIG); // `main`, EMAIL_ALIBABA_*
 | `unsubscribeFilterLevel` | `UNSUBSCRIBE_FILTER_LEVEL` | DirectMail's               | `disabled`, `default`, `mailfrom`, `mailfrom_domain`, ... |
 | `callTimeoutMs`          | `CALL_TIMEOUT_MS`          | 1 minute                   | one send; also the client's limit; `0` for none           |
 
-The keys, the address and the region are sealed; the keys are secrets. Sender addresses and their
+The keys and the address are sealed; the keys are secrets. The address names the region
+(signature V3 has no `RegionId`; `regionId` of 0.1 is gone). Sender addresses and their
 domains live in one region; the package exports the regions' addresses:
 
 | Region             | Constant                           | Address                                   |
@@ -73,12 +74,14 @@ Another region (Sydney, ...) is given as `baseUrl` from Alibaba's list of endpoi
 
 ## How it sends
 
-- **Signature**: the RPC signature of Alibaba Cloud (version 1.0, HMAC-SHA1): the parameters, the
-  common ones included (`Format=JSON`, `Version=2015-11-23`, `AccessKeyId`, `SignatureMethod`,
-  `SignatureVersion`, a `SignatureNonce` per request, a UTC `Timestamp`), sorted, percent-encoded
-  (RFC 3986), signed with `{secret}&`, and sent with `Signature` in a form body
-  (`application/x-www-form-urlencoded`). No `Authorization` header is needed, so `HttpClient` sends
-  it as it is; the newer ACS3-HMAC-SHA256 signature would need one (`docs/design.md`).
+- **Signature**: signature V3 of Alibaba Cloud (ACS3-HMAC-SHA256), by `alibabaCloudSigner`, the
+  client's `signer`: `x-acs-action: SingleSendMail`, `x-acs-version: 2015-11-23`, `x-acs-date`, a
+  `x-acs-signature-nonce` per request, `x-acs-content-sha256` (the SHA-256 of the body) and
+  `Authorization`, signing `host`, `content-type` and the `x-acs-*` headers. The parameters of
+  `SingleSendMail` (all `in: formData` in Alibaba's metadata) go in a form body
+  (`application/x-www-form-urlencoded`, RFC 3986 percent-encoding), as V3 takes an RPC call's form
+  parameters. The RPC signature V2 (HMAC-SHA1 in the parameters), which 0.1 used, is marked
+  discontinued in Alibaba Cloud's SDK documents (`docs/design.md`, decision 28).
 - **Connect** makes no call: a RAM policy that allows only `dm:SingleSendMail` can read nothing
   else, so a wrong key shows at the first send, and `ping` only checks that the connection is open.
 - **Fields**: `AccountName` is the sender address (the message's `from`, else the connection's) and
@@ -131,17 +134,21 @@ problem, so an authentication error.
 
 Relied on: [SingleSendMail](https://www.alibabacloud.com/help/en/direct-mail/api-dm-2015-11-23-singlesendmail)
 (its parameters and limits: 100 `to`, 2 `bcc`, no `cc`, attachments only through the new SDKs, 10
-headers, 15 characters of `FromAlias`, 256 of `Subject`; `EnvId` and `RequestId`),
-[the RPC signature](https://www.alibabacloud.com/help/en/direct-mail/sample-signature-request) and
-[the API endpoints](https://www.alibabacloud.com/help/en/direct-mail/api-endpoints), read 2026-11-21.
-The signature is checked against the example of Alibaba Cloud's RPC signature documentation
-(`DescribeRegions`, `OLeaidS1JvxuMvnyHOwuJ+uX5qY=`).
+headers, 15 characters of `FromAlias`, 256 of `Subject`; `EnvId` and `RequestId`) and
+[the API endpoints](https://www.alibabacloud.com/help/en/direct-mail/api-endpoints), read 2026-11-21;
+[the V3 request structure and signature](https://www.alibabacloud.com/help/en/sdk/product-overview/v3-request-structure-and-signature)
+(RPC-style APIs, `formData` parameters in the body) and the metadata of `SingleSendMail` in
+Alibaba's API catalog (every parameter `in: formData`), read 2026-11-22. Alibaba's own SDK of the
+API, `@alicloud/dm20151123` 1.11, sends `SingleSendMail` the same way (V3, a form body); the
+signature was checked against `getAuthorization` of `@alicloud/openapi-util`, which it signs
+with, on 2026-11-22.
 
 ## Tests
 
 `emailSuite` and the driver's own checks run against a fake of the RPC API on a local HTTP server
 (`vitestKit.useHttpServer` of `@leyyo/test`) through `@leyyo/http-fetch`; the fake computes the
-signature again apart from the driver's code. No test reaches the network.
+ACS3 signature again apart from the driver's and the signer's code, and a fixed vector made with
+Alibaba's SDK checks the signature of a `SingleSendMail` request. No test reaches the network.
 
 `test/live.test.ts` sends one real message through DirectMail when these are all set, and is
 skipped otherwise; `EMAIL_ALIBABA_TEST_TEMPLATE_ID` (a template of the account) adds one message

@@ -22,13 +22,13 @@ import {
   HttpClientNetworkError,
   HttpClientTimeoutError,
 } from '@leyyo/http';
-import { randomUUID } from 'node:crypto';
+import { alibabaCloudSigner } from '@leyyo/http-signers';
 import {
   EMAIL_ALIBABA_BASE_URL,
   EmailAlibabaConfig,
   type EmailAlibabaOptions,
 } from './config/alibaba.config.ts';
-import { rpcSignature } from './rpc-signature.ts';
+import { formEncoder } from './form-encoder.ts';
 
 /** The setup of `EmailAlibaba`: `.configure(...)`, `.attach()`. */
 export class EmailAlibabaSetup extends EmailSetup<EmailAlibaba, EmailAlibabaOptions> {}
@@ -86,9 +86,10 @@ const CODES: readonly (readonly [string, EmailErrorClass])[] = [
 
 /**
  * Alibaba Cloud DirectMail over `SingleSendMail` of its RPC API, through `HttpClient` of
- * `@leyyo/http`, without the SDK: the parameters in a form body, signed with the RPC signature
- * (HMAC-SHA1 of the AccessKey secret) in the `Signature` parameter, so no `Authorization` header
- * is needed. `EmailAlibaba.configure(EMAIL_ALIBABA_CONFIG)` reads `EMAIL_ALIBABA_*`,
+ * `@leyyo/http`, without the SDK: the parameters in a form body, every request signed with
+ * signature V3 (ACS3-HMAC-SHA256) in the `Authorization` header by `alibabaCloudSigner` of
+ * `@leyyo/http-signers` (the client's `signer`); the RPC signature V2 (HMAC-SHA1 in the
+ * parameters) is discontinued. `EmailAlibaba.configure(EMAIL_ALIBABA_CONFIG)` reads `EMAIL_ALIBABA_*`,
  * `.configure({ accessKeyId, accessKeySecret, from })` takes the options. The application attaches
  * an http-client provider (`@leyyo/http-fetch`).
  *
@@ -115,16 +116,21 @@ export class EmailAlibaba extends EmailBase<HttpClient, EmailAlibabaOptions> {
 
   /** Creates the client; makes no call (a key allowed only to send may read nothing else). */
   protected open(): Promise<HttpClient> {
-    const { baseUrl, callTimeoutMs } = this.resolved();
+    const { baseUrl, callTimeoutMs, accessKeyId, accessKeySecret } = this.resolved();
     const timeoutMs = callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
     return Promise.resolve(
       new HttpClient({
         name: 'alibaba',
         baseUrl: baseUrl ?? EMAIL_ALIBABA_BASE_URL,
-        // A third party: no correlation id, no baggage; the signature is in the parameters.
+        // A third party: no correlation id, no baggage; only the signature of the key.
         shouldSendCorrelationId: false,
         shouldPropagate: false,
-        shouldSendToken: false,
+        signer: alibabaCloudSigner({
+          accessKeyId,
+          accessKeySecret,
+          action: 'SingleSendMail',
+          version: VERSION,
+        }),
         // 0 leaves the time to the client's provider.
         ...(timeoutMs === 0 ? {} : { timeoutMs }),
       }),
@@ -146,10 +152,9 @@ export class EmailAlibaba extends EmailBase<HttpClient, EmailAlibabaOptions> {
       // A value DirectMail cannot take as a string is refused before the call.
       this._templateOf(wire.template);
     }
-    const params = this._signed(this._paramsOf(wire));
     const { body } = await native.post<DirectMailAnswer | undefined>(
       '',
-      rpcSignature.form(params),
+      formEncoder.encode(this._paramsOf(wire)),
       {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         signal,
@@ -248,8 +253,8 @@ export class EmailAlibaba extends EmailBase<HttpClient, EmailAlibabaOptions> {
     const { clickTrace, ipPoolId, unsubscribeLinkType, unsubscribeFilterLevel } = this.resolved();
     const [tag] = wire.tags;
     const headers = Object.keys(wire.headers).length === 0 ? undefined : wire.headers;
+    // Action and Version are headers of signature V3 (x-acs-action, x-acs-version).
     const params: Record<string, string | undefined> = {
-      Action: 'SingleSendMail',
       // The sender address configured in DirectMail; its name goes in FromAlias.
       AccountName: wire.from.address,
       AddressType: '1',
@@ -276,23 +281,5 @@ export class EmailAlibaba extends EmailBase<HttpClient, EmailAlibabaOptions> {
     return Object.fromEntries(
       Object.entries(params).filter((e): e is [string, string] => e[1] !== undefined),
     );
-  }
-
-  /** The parameters with the common ones of an RPC call and their `Signature`. */
-  private _signed(params: Readonly<Record<string, string>>): Record<string, string> {
-    const { accessKeyId, accessKeySecret, regionId } = this.resolved();
-    const all: Record<string, string> = {
-      ...params,
-      Format: 'JSON',
-      Version: VERSION,
-      AccessKeyId: accessKeyId,
-      SignatureMethod: 'HMAC-SHA1',
-      SignatureVersion: '1.0',
-      SignatureNonce: randomUUID(),
-      // ISO 8601 in UTC, without milliseconds.
-      Timestamp: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
-      ...(regionId === undefined ? {} : { RegionId: regionId }),
-    };
-    return { ...all, Signature: rpcSignature.sign('POST', all, accessKeySecret) };
   }
 }

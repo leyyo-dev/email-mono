@@ -22,7 +22,8 @@ import {
   EmailAlibabaConfig,
   type EmailAlibabaOptions,
 } from '@leyyo/email-alibaba';
-import { rpcSignature } from '../src/rpc-signature.ts';
+import { alibabaCloudSigner } from '@leyyo/http-signers';
+import { formEncoder } from '../src/form-encoder.ts';
 import { attachFetch, useFakeApi } from './fake-api.ts';
 import { errorOf, isSigned, KEYS, paramsOf, sentOf } from './alibaba-api.ts';
 
@@ -69,10 +70,9 @@ const TEMPLATED: EmailMessage = {
 };
 
 describe('[3.1] the request', () => {
-  test('[3.1.1] a signed SingleSendMail in a form body; EnvId is the id', async () => {
+  test('[3.1.1] a SingleSendMail in a form body, signed with ACS3; EnvId is the id', async () => {
     const before = api.requests().length;
     const email = await connected({
-      regionId: 'ap-southeast-1',
       clickTrace: true,
       ipPoolId: 'pool-1',
       unsubscribeLinkType: 'default',
@@ -95,17 +95,17 @@ describe('[3.1] the request', () => {
     assert.equal(request?.method, 'POST');
     assert.equal(request.path, '/');
     assert.equal(request.headers['content-type'], 'application/x-www-form-urlencoded');
-    assert.equal(request.headers.authorization, undefined);
-    assert.ok(isSigned(request), 'the signature is right');
+    assert.equal(request.headers['x-acs-action'], 'SingleSendMail');
+    assert.equal(request.headers['x-acs-version'], '2015-11-23');
+    assert.match(String(request.headers['x-acs-signature-nonce']), /^[0-9a-f]{32}$/);
+    assert.match(String(request.headers['x-acs-date']), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    assert.ok(isSigned(request), String(request.headers.authorization));
     const params = paramsOf(request);
+    // The common parameters of the RPC signature V2 are gone; V3 puts them in headers.
+    for (const name of ['Action', 'Version', 'AccessKeyId', 'Signature', 'SignatureMethod']) {
+      assert.equal(params[name], undefined, name);
+    }
     testMatch.like(params, {
-      Action: 'SingleSendMail',
-      Version: '2015-11-23',
-      Format: 'JSON',
-      AccessKeyId: 'LTAIvelo',
-      SignatureMethod: 'HMAC-SHA1',
-      SignatureVersion: '1.0',
-      RegionId: 'ap-southeast-1',
       AccountName: 'noreply@velo.example',
       AddressType: '1',
       ReplyToAddress: 'false',
@@ -124,28 +124,6 @@ describe('[3.1] the request', () => {
       UnSubscribeFilterLevel: 'mailfrom_domain',
     });
     testMatch.same(JSON.parse(params['Headers'] ?? ''), MESSAGE.headers);
-    assert.match(params['Timestamp'] ?? '', /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
-    assert.match(params['SignatureNonce'] ?? '', /^[0-9a-f-]{36}$/);
-  });
-
-  test('[3.1.2] the signature matches the example of Alibaba Cloud', () => {
-    // The RPC signature example of Alibaba Cloud's documentation (DescribeRegions of ECS).
-    const signature = rpcSignature.sign(
-      'GET',
-      {
-        AccessKeyId: 'testid',
-        Action: 'DescribeRegions',
-        Format: 'XML',
-        SignatureMethod: 'HMAC-SHA1',
-        SignatureNonce: '3ee8c1b8-83d3-44af-a94f-4e0ad82fd6cf',
-        SignatureVersion: '1.0',
-        Timestamp: '2016-02-23T12:46:24Z',
-        Version: '2014-05-26',
-      },
-      'testsecret',
-    );
-    assert.equal(signature, 'OLeaidS1JvxuMvnyHOwuJ+uX5qY=');
-    assert.equal(rpcSignature.encode("a b*~'é"), 'a%20b%2A~%27%C3%A9');
   });
 
   test('[3.1.3] refuses what SingleSendMail cannot take, before the call', async () => {
@@ -214,6 +192,14 @@ describe('[3.1] the request', () => {
     assert.equal(e.params['field'], 'template');
     assert.equal(api.requests().length, before);
   });
+
+  test('[3.1.6] the form body is percent-encoded as RFC 3986 says', () => {
+    assert.equal(formEncoder.escape("a b*~'é"), 'a%20b%2A~%27%C3%A9');
+    assert.equal(
+      formEncoder.encode({ Subject: 'Hi & bye', ToAddress: 'a@mail.example,b@mail.example' }),
+      'Subject=Hi%20%26%20bye&ToAddress=a%40mail.example%2Cb%40mail.example',
+    );
+  });
 });
 
 describe('[3.2] errors', () => {
@@ -274,12 +260,46 @@ describe('[3.3] package', () => {
     });
   });
 
-  test('[3.3.3] the keys, the address and the region are sealed', () => {
+  test('[3.3.3] the keys and the address are sealed', () => {
     const sealed = registry
       .decoratorsOf(EmailAlibabaConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
       .sort();
-    assert.equal(sealed.length, 4);
-    testMatch.same(sealed, ['accessKeyId', 'accessKeySecret', 'baseUrl', 'regionId']);
+    assert.equal(sealed.length, 3);
+    testMatch.same(sealed, ['accessKeyId', 'accessKeySecret', 'baseUrl']);
+  });
+
+  test('[3.3.4] the signature equals the one of the official Alibaba Cloud SDK', async () => {
+    // A fixed vector made with the Alibaba Cloud SDK for Node.js: getAuthorization of
+    // @alicloud/openapi-util, which @alicloud/dm20151123 1.11 calls for SingleSendMail (signature
+    // V3, a form body), with the headers the SDK signs, at 2023-11-14T22:13:20Z. The driver signs
+    // with alibabaCloudSigner of @leyyo/http-signers; the SDK is not needed to run it.
+    const body = formEncoder.encode({
+      AccountName: 'noreply@velo.example',
+      AddressType: '1',
+      ReplyToAddress: 'false',
+      ToAddress: 'ada@mail.example',
+      Subject: 'Hi & bye',
+      TextBody: 'Hello \u00e9',
+    });
+    const signed = await alibabaCloudSigner({
+      ...KEYS,
+      action: 'SingleSendMail',
+      version: '2015-11-23',
+      now: () => Date.UTC(2023, 10, 14, 22, 13, 20),
+      nonce: () => '0123456789abcdef0123456789abcdef',
+    })({
+      method: 'POST',
+      url: EMAIL_ALIBABA_BASE_URL,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new TextEncoder().encode(body),
+      isStreamBody: false,
+    });
+    assert.equal(
+      signed['Authorization'],
+      'ACS3-HMAC-SHA256 Credential=LTAIvelo,SignedHeaders=content-type;host;x-acs-action;' +
+        'x-acs-content-sha256;x-acs-date;x-acs-signature-nonce;x-acs-version,' +
+        'Signature=a6cac5bc8f3df34e6122a2cdbc7bf347f584b1ce802c0f0c77cb115e817708a1',
+    );
   });
 });

@@ -1,6 +1,6 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { config, envSource, registry, Sealed } from '@leyyo/core';
+import { config, envSource, provider, registry, Sealed } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   EmailAuthenticationError,
@@ -23,13 +23,15 @@ import {
   EmailTencentConfig,
   type EmailTencentOptions,
 } from '@leyyo/email-tencent';
-import { useFakeApi } from './fake-api.ts';
-import { errorOf, KEYS, sentOf } from './tencent-api.ts';
+import { tencentCloudSigner } from '@leyyo/http-signers';
+import { attachFetch, useFakeApi } from './fake-api.ts';
+import { errorOf, isSigned, KEYS, sentOf } from './tencent-api.ts';
 
 const api = useFakeApi(() => sentOf(api.delivered));
 
 afterEach(() => {
   emails.$testReset();
+  provider.$testClear('http-client');
   config.$testReset();
   vi.unstubAllEnvs();
   api.next.length = 0;
@@ -37,6 +39,7 @@ afterEach(() => {
 
 /** A Tencent connection to the fake, open. */
 async function connected(extra: Partial<EmailTencentOptions> = {}): Promise<EmailTencent> {
+  attachFetch();
   const email = EmailTencent.configure({
     ...KEYS,
     region: 'ap-singapore',
@@ -86,7 +89,8 @@ describe('[3.1] the request', () => {
     assert.equal(request.headers['x-tc-action'], 'SendEmail');
     assert.equal(request.headers['x-tc-version'], '2020-10-02');
     assert.equal(request.headers['x-tc-region'], 'ap-singapore');
-    assert.match(String(request.headers.authorization), /^TC3-HMAC-SHA256 Credential=AKIDvelo\//);
+    assert.equal(request.headers['content-type'], 'application/json');
+    assert.ok(isSigned(request), String(request.headers.authorization));
     testMatch.same(request.body, {
       FromEmailAddress: 'Velo Rentals <noreply@velo.example>',
       Subject: 'Your rental is ready',
@@ -232,14 +236,15 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test("[3.2.2] a server nothing listens on, or the SDK's own time limit", async () => {
+  test("[3.2.2] a server nothing listens on, or the client's own time limit", async () => {
     const down = await connected({ endpoint: 'http://127.0.0.1:9' });
     await assert.rejects(
       down.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hello' }),
       EmailUnavailableError,
     );
     await down.close();
-    // The SDK's limit (0.3 s) runs out before the call's.
+    // The client's limit (0.3 s, callTimeoutMs) ends the call.
+    attachFetch();
     const slow = EmailTencent.named('slow')
       .configure({
         ...KEYS,
@@ -292,5 +297,37 @@ describe('[3.3] package', () => {
       .sort();
     assert.equal(sealed.length, 4);
     testMatch.same(sealed, ['endpoint', 'region', 'secretId', 'secretKey']);
+  });
+
+  test('[3.3.4] the signature equals the one of the official Tencent Cloud SDK', async () => {
+    // A fixed vector made with the Tencent Cloud SDK for Node.js
+    // (tencentcloud-sdk-nodejs-common 4.1.220, under tencentcloud-sdk-nodejs-ses 4.1.271):
+    // Sign.sign3 of a SendEmail request with Tencent's example key, at 1700000000. The driver
+    // signs with tencentCloudSigner of @leyyo/http-signers; the SDK is not needed to run it.
+    const body =
+      '{"FromEmailAddress":"Velo <noreply@velo.example>","Destination":["ada@mail.example"],' +
+      '"Subject":"Your rental is ready","Simple":{"Text":"WW91ciBiaWtlIHdhaXRzLg=="}}';
+    const signer = tencentCloudSigner({
+      secretId: 'AKIDz8krbsJ5yKBZQpn74WFkmLPx3EXAMPLE',
+      secretKey: 'Gu5t9xGARNpq86cd98joQYCN3EXAMPLE',
+      service: 'ses',
+      action: 'SendEmail',
+      version: '2020-10-02',
+      region: 'ap-singapore',
+      now: () => 1_700_000_000_000,
+    });
+    const signed = await signer({
+      method: 'POST',
+      url: EMAIL_TENCENT_ENDPOINT,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: new TextEncoder().encode(body),
+      isStreamBody: false,
+    });
+    assert.equal(
+      signed['Authorization'],
+      'TC3-HMAC-SHA256 Credential=AKIDz8krbsJ5yKBZQpn74WFkmLPx3EXAMPLE/2023-11-14/ses/tc3_request, ' +
+        'SignedHeaders=content-type;host, ' +
+        'Signature=3704d96cb36d4e5295308666d9ffa7f1f1df586ddd51b047aad9f37689e23515',
+    );
   });
 });

@@ -1,4 +1,4 @@
-import { DeveloperError, type HookSet } from '@leyyo/core';
+import { BaseError, DeveloperError, type HookSet } from '@leyyo/core';
 import {
   EMAIL_CALL_TIMEOUT_MS,
   EmailAuthenticationError,
@@ -17,21 +17,16 @@ import {
   type WireContentEmail,
   type WireEmail,
 } from '@leyyo/email';
-import { OidcAnswerError, oidcClientCredentials, OidcTokenRefusedError } from '@leyyo/http';
 import {
-  createCommunicationAccessKeyCredentialPolicy,
-  parseConnectionString,
-} from '@azure/communication-common';
-import {
-  createDefaultHttpClient,
-  createEmptyPipeline,
-  createHttpHeaders,
-  createPipelineRequest,
-  type HttpClient,
-  type Pipeline,
-  type PipelinePolicy,
-  type PipelineResponse,
-} from '@azure/core-rest-pipeline';
+  HttpClient,
+  HttpClientCanceledError,
+  HttpClientNetworkError,
+  HttpClientTimeoutError,
+  OidcAnswerError,
+  oidcClientCredentials,
+  OidcTokenRefusedError,
+} from '@leyyo/http';
+import { azureHmacSigner, parseAzureConnectionString } from '@leyyo/http-signers';
 import {
   EMAIL_ACS_API_VERSION,
   EMAIL_ACS_LOGIN_URL,
@@ -43,17 +38,10 @@ import {
 } from './config/acs.config.ts';
 
 /**
- * The native client: the HTTP pipeline of the Azure SDK with the driver's one policy (the access
- * key's signature, or the Entra ID token), its HTTP client and the endpoint of the resource.
+ * The native client: an `HttpClient` of `@leyyo/http` on the endpoint of the resource, that signs
+ * with the access key (HMAC-SHA256) or sends the Entra ID token.
  */
-export interface EmailAcsNative {
-  /** The pipeline: no retries, no logs; only the authentication of the resource. */
-  readonly pipeline: Pipeline;
-  /** The HTTP client the pipeline sends through. */
-  readonly client: HttpClient;
-  /** The endpoint of the resource, without a trailing `/`. */
-  readonly endpoint: string;
-}
+export type EmailAcsNative = HttpClient;
 
 /** The setup of `EmailAcs`: `.configure(...)`, `.attach()`. */
 export class EmailAcsSetup extends EmailSetup<EmailAcs, EmailAcsOptions> {}
@@ -69,6 +57,11 @@ const CONNECT_TIMEOUT_MS = 10_000;
 
 /** The media type of an attachment without one; ACS needs one. */
 const OCTET_STREAM = 'application/octet-stream';
+
+/** The answer of `emails:send`: the id of the send's operation. */
+interface SendAnswer {
+  readonly id?: unknown;
+}
 
 /** A tenant: its id (a GUID) or one of its domains; nothing that could leave the path. */
 const TENANT = /^[A-Za-z0-9][A-Za-z0-9.-]*$/;
@@ -86,14 +79,14 @@ const CODES: Readonly<Record<string, EmailErrorClass>> = {
 };
 
 /**
- * Azure Communication Services Email over `POST {endpoint}/emails:send` of its REST API, sent
- * through the HTTP pipeline of the Azure SDK (`@azure/core-rest-pipeline`): the access key signs
- * every request with HMAC-SHA256 in the `Authorization` header (the policy of
- * `@azure/communication-common`), which `HttpClient` of `@leyyo/http` does not let a caller write
- * (`docs/design.md`); with Entra ID, the token of `oidcClientCredentials` of `@leyyo/http` goes in
- * the same header. `EmailAcs.configure(EMAIL_ACS_CONFIG)` reads `EMAIL_ACS_*`,
- * `.configure({ connectionString, from })` or `.configure({ endpoint, tenantId, clientId,
- * clientSecret, from })` takes the options.
+ * Azure Communication Services Email over `POST {endpoint}/emails:send` of its REST API, through
+ * `HttpClient` of `@leyyo/http`, without the SDK: the access key signs every request with
+ * HMAC-SHA256 (`azureHmacSigner` of `@leyyo/http-signers`, the client's `signer`); with Entra ID,
+ * the token of `oidcClientCredentials` of `@leyyo/http` is the client's `tokenProvider`. A client
+ * has one of them, picked by the options. `EmailAcs.configure(EMAIL_ACS_CONFIG)` reads
+ * `EMAIL_ACS_*`, `.configure({ connectionString, from })` or `.configure({ endpoint, tenantId,
+ * clientId, clientSecret, from })` takes the options. The application attaches an http-client
+ * provider (`@leyyo/http-fetch`).
  *
  * ACS answers `202` with the id of the send's operation; the driver returns it and never polls the
  * operation (the status is in Azure Monitor and Event Grid). Tags are dropped: ACS has none.
@@ -102,7 +95,6 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
   private _token: (() => Promise<string>) | undefined;
   private _apiVersion = EMAIL_ACS_API_VERSION;
   private _isTrackingDisabled: boolean | undefined;
-  private _callMs = EMAIL_CALL_TIMEOUT_MS;
 
   /** The setup of an ACS Email connection; `main` without a name. */
   static create(name?: string): EmailAcsSetup {
@@ -122,33 +114,42 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
   }
 
   /**
-   * Creates the pipeline with the access key's signature, or with the Entra ID token, taking the
+   * Creates the client with the access key's signature, or with the Entra ID token, taking the
    * first token within the connect limit (a wrong tenant, client or secret stops the start).
-   * @throws {DeveloperError} `leyyo.email.acs.missing-credentials`, `leyyo.email.acs.invalid-tenant`.
+   * @throws {DeveloperError} `leyyo.email.acs.missing-credentials`, `leyyo.email.acs.invalid-tenant`,
+   * `leyyo.email.acs.insecure-endpoint`, and `leyyo.http.signers.invalid-connection-string` of a
+   * broken connection string.
    */
   protected async open(): Promise<EmailAcsNative> {
     const options = this.resolved();
     this._apiVersion = options.apiVersion ?? EMAIL_ACS_API_VERSION;
     this._isTrackingDisabled = options.userEngagementTrackingDisabled;
-    this._callMs = options.callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
-    const pipeline = createEmptyPipeline();
-    let endpoint: string;
+    const callMs = options.callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
+    const common = {
+      name: 'acs',
+      // A third party: no correlation id, no baggage; only the key's signature or the token.
+      shouldSendCorrelationId: false,
+      shouldPropagate: false,
+      // 0 leaves the time to the client's provider.
+      ...(callMs === 0 ? {} : { timeoutMs: callMs }),
+    };
     if (options.connectionString !== undefined) {
-      const parsed = parseConnectionString(options.connectionString);
-      endpoint = parsed.endpoint;
-      pipeline.addPolicy(createCommunicationAccessKeyCredentialPolicy(parsed.credential));
-    } else {
-      endpoint = this._entraEndpointOf(options);
-      const token = this._tokenOf(options);
-      pipeline.addPolicy(this._bearerPolicy(token));
-      await this._limited(token(), options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS);
-      this._token = token;
+      const { endpoint, accessKey } = parseAzureConnectionString(options.connectionString);
+      return new HttpClient({
+        ...common,
+        baseUrl: this._secureEndpointOf(endpoint),
+        signer: azureHmacSigner({ accessKey }),
+      });
     }
-    return { pipeline, client: createDefaultHttpClient(), endpoint: endpoint.replace(/\/+$/, '') };
+    const endpoint = this._secureEndpointOf(this._entraEndpointOf(options));
+    const token = this._tokenOf(options);
+    await this._limited(token(), options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS);
+    this._token = token;
+    return new HttpClient({ ...common, baseUrl: endpoint, tokenProvider: token });
   }
 
   protected disconnect(): Promise<void> {
-    // The HTTP client of the Azure SDK keeps its agents per process; the next open takes a new token.
+    // The client holds no connection of its own; the next open takes a new token.
     this._token = undefined;
     return Promise.resolve();
   }
@@ -166,25 +167,13 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
   ): Promise<EmailSent> {
     this.refuseTemplate(wire);
     this._check(wire);
-    const request = createPipelineRequest({
-      url: `${native.endpoint}/emails:send?api-version=${encodeURIComponent(this._apiVersion)}`,
-      method: 'POST',
-      headers: createHttpHeaders({
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      }),
-      body: JSON.stringify(this._bodyOf(wire)),
-      abortSignal: signal,
-      // 0: no limit of the HTTP client; the call's own limit is the base's.
-      timeout: this._callMs,
-      // Plain HTTP only to this machine (a test server); the credentials never cross a network so.
-      allowInsecureConnection: this._isLoopback(native.endpoint),
+    // The leading `/` keeps the `:` of the path from reading as a scheme.
+    const response = await native.post<SendAnswer | undefined>('/emails:send', this._bodyOf(wire), {
+      query: { 'api-version': this._apiVersion },
+      signal,
+      retry: false,
     });
-    const response = await native.pipeline.sendRequest(native.client, request);
-    if (response.status >= 300) {
-      throw this._errorOf(response);
-    }
-    const id = this._idOf(response);
+    const id = this._idOf(response.body, response.headers);
     if (id === undefined) {
       throw new EmailProviderError({ connection: this.name, op: 'send' });
     }
@@ -199,17 +188,24 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
     if (e instanceof OidcAnswerError) {
       return EmailProviderError;
     }
-    if (typeof e !== 'object' || e === null) {
-      return undefined;
-    }
-    // The signal of the send, or the limit of the HTTP client.
-    if ('name' in e && (e.name === 'AbortError' || e.name === 'TimeoutError')) {
+    // The signal of the send ran out, or the client's own limit.
+    if (e instanceof HttpClientTimeoutError || e instanceof HttpClientCanceledError) {
       return EmailTimeoutError;
     }
-    if ('code' in e && (this.isNetworkCode(e.code) || e.code === 'REQUEST_SEND_ERROR')) {
+    if (e instanceof HttpClientNetworkError) {
       return EmailUnavailableError;
     }
-    return undefined;
+    if (!(e instanceof BaseError)) {
+      return undefined;
+    }
+    // An error status: the code of ACS when its body has one, else the status.
+    const code = this._codeOf(e.sensitive['body']);
+    const known = code === undefined ? undefined : CODES[code];
+    if (known !== undefined) {
+      return known;
+    }
+    const status = e.params['status'];
+    return typeof status === 'number' ? this.classOfStatus(status) : undefined;
   }
 
   /**
@@ -281,17 +277,6 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
     };
   }
 
-  /** The policy that writes the Entra ID token as `Authorization: Bearer ...`. */
-  private _bearerPolicy(token: () => Promise<string>): PipelinePolicy {
-    return {
-      name: 'leyyoEmailAcsBearer',
-      sendRequest: async (request, next) => {
-        request.headers.set('Authorization', `Bearer ${await token()}`);
-        return next(request);
-      },
-    };
-  }
-
   /**
    * Runs the first token request within `limitMs` (`0` for no limit).
    * @throws {EmailTimeoutError} when it takes longer.
@@ -316,61 +301,31 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
     }
   }
 
-  /** The error of an answer with an error status: by ACS's code, then by the status. */
-  private _errorOf(response: PipelineResponse): Error {
-    const code = this._codeOf(response);
-    const cls = CODES[code ?? ''] ?? this.classOfStatus(response.status);
-    return new cls({
-      connection: this.name,
-      op: 'send',
-      status: response.status,
-      ...(code === undefined ? {} : { errorCode: code }),
-    });
-  }
-
-  /** The error code of an answer: `error.code` of its body, else `x-ms-error-code`. */
-  private _codeOf(response: PipelineResponse): string | undefined {
-    const body = this._jsonOf(response);
-    if (typeof body === 'object' && body !== null && 'error' in body) {
-      const { error } = body;
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        typeof error.code === 'string'
-      ) {
-        return error.code;
-      }
+  /** `error.code` of the body of an error answer; `undefined` when it has none. */
+  private _codeOf(body: unknown): string | undefined {
+    if (typeof body !== 'object' || body === null || !('error' in body)) {
+      return undefined;
     }
-    return response.headers.get('x-ms-error-code');
+    const { error } = body;
+    return typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      typeof error.code === 'string'
+      ? error.code
+      : undefined;
   }
 
   /** The id of the send's operation: `id` of the body, else the last part of `Operation-Location`. */
-  private _idOf(response: PipelineResponse): string | undefined {
-    const body = this._jsonOf(response);
-    if (
-      typeof body === 'object' &&
-      body !== null &&
-      'id' in body &&
-      typeof body.id === 'string' &&
-      body.id !== ''
-    ) {
+  private _idOf(
+    body: SendAnswer | undefined,
+    headers: Readonly<Record<string, string>>,
+  ): string | undefined {
+    if (typeof body?.id === 'string' && body.id !== '') {
       return body.id;
     }
-    const location = response.headers.get('operation-location');
+    const location = headers['operation-location'];
     const id = location === undefined ? undefined : /\/operations\/([^/?]+)/.exec(location)?.[1];
     return id === undefined || id === '' ? undefined : id;
-  }
-
-  /** The body of an answer as JSON; `undefined` when it is none. */
-  private _jsonOf(response: PipelineResponse): unknown {
-    try {
-      return response.bodyAsText === undefined || response.bodyAsText === null
-        ? undefined
-        : (JSON.parse(response.bodyAsText) as unknown);
-    } catch {
-      return undefined;
-    }
   }
 
   /** The `EmailMessage` of ACS of a message. */
@@ -407,10 +362,25 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
     };
   }
 
-  /** Whether an `http:` endpoint is this machine. */
-  private _isLoopback(endpoint: string): boolean {
+  /**
+   * The endpoint without a trailing `/`; plain `http:` only to this machine (a test server), so the
+   * signature or the token never crosses a network unencrypted.
+   * @throws {DeveloperError} `leyyo.email.acs.insecure-endpoint` for `http:` to another host.
+   */
+  private _secureEndpointOf(endpoint: string): string {
     const { protocol, hostname } = new URL(endpoint);
-    return protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(hostname);
+    if (protocol === 'http:' && !['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) {
+      throw new DeveloperError(
+        'leyyo.email.acs.insecure-endpoint',
+        'The endpoint of an ACS e-mail connection is https',
+        {
+          connection: this.name,
+          hint: 'The access key signs every request and Entra ID gives a token; neither goes over plain HTTP, but to this machine (a test server).',
+          fix: 'Give the endpoint of the resource as the portal shows it: https://<resource>.communication.azure.com/.',
+        },
+      );
+    }
+    return endpoint.replace(/\/+$/, '');
   }
 
   /** A mailbox as ACS takes it. */

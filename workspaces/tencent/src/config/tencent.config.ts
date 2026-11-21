@@ -13,7 +13,7 @@ export const EMAIL_TENCENT_INTL_ENDPOINT = 'https://ses.intl.tencentcloudapi.com
 /**
  * The options of a Tencent Cloud SES connection: an API key (SecretId and SecretKey) of a CAM user
  * allowed `ses:SendEmail`, and the region of the sender domain. Opening makes no call;
- * `connectTimeoutMs` is not used (the SDK has one request limit, `callTimeoutMs`).
+ * `connectTimeoutMs` is not used (the client has one request limit, `callTimeoutMs`).
  */
 export interface EmailTencentOptions extends EmailOptions {
   /** The SecretId of the API key. */
