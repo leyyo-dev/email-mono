@@ -160,9 +160,20 @@ export class EmailResend extends EmailBase<HttpClient, EmailResendOptions> {
       ...(wire.cc.length === 0 ? {} : { cc: wire.cc.map((a) => a.formatted) }),
       ...(wire.bcc.length === 0 ? {} : { bcc: wire.bcc.map((a) => a.formatted) }),
       ...(wire.replyTo === undefined ? {} : { reply_to: wire.replyTo.formatted }),
-      subject: wire.subject,
+      ...(wire.subject === undefined ? {} : { subject: wire.subject }),
       ...(wire.html === undefined ? {} : { html: wire.html }),
       ...(wire.text === undefined ? {} : { text: wire.text }),
+      // A published template of Resend, by its id or alias; the subject overrides its own.
+      ...(wire.template === undefined
+        ? {}
+        : {
+            template: {
+              id: wire.template.id,
+              ...(Object.keys(wire.template.data).length === 0
+                ? {}
+                : { variables: wire.template.data }),
+            },
+          }),
       ...(wire.attachments.length === 0
         ? {}
         : {

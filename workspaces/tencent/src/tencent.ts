@@ -55,6 +55,9 @@ export const EMAIL_TENCENT_MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 /** The longest file name. */
 const MAX_FILE_NAME = 255;
 
+/** The most bytes of the JSON of `TemplateData` Tencent takes. */
+const MAX_TEMPLATE_DATA_BYTES = 800;
+
 /** Tencent's error codes (`Error.Code`), exactly; they say more than their family. */
 const CODES: Readonly<Record<string, EmailErrorClass>> = {
   // The setup: the sender, the account, the rights of the account.
@@ -217,6 +220,16 @@ export class EmailTencent extends EmailBase<EmailTencentNative, EmailTencentOpti
     if (wire.bcc.length > MAX_COPIES) {
       refuse('bcc');
     }
+    if (wire.template !== undefined) {
+      // SendEmail needs a subject next to a template too; its data is 800 bytes of JSON at most.
+      if (wire.subject === undefined) {
+        refuse('subject');
+      }
+      this.numericTemplateId(wire.template);
+      if (Buffer.byteLength(JSON.stringify(wire.template.data)) > MAX_TEMPLATE_DATA_BYTES) {
+        refuse('template');
+      }
+    }
     // The alias of the sender is written `alias <address>`; a colon would end it.
     if (wire.from.name?.includes(':') === true) {
       refuse('from');
@@ -231,7 +244,10 @@ export class EmailTencent extends EmailBase<EmailTencentNative, EmailTencentOpti
     }
   }
 
-  /** The request of `SendEmail` of a message: simple content, base64. */
+  /**
+   * The request of `SendEmail` of a message: simple content, base64, or a template of the account
+   * (its numeric id, its data as JSON) with the message's subject.
+   */
   private _requestOf(wire: WireEmail): Record<string, unknown> {
     const { triggerType, unsubscribe } = this.resolved();
     const base64 = (text: string): string => Buffer.from(text, 'utf8').toString('base64');
@@ -248,10 +264,19 @@ export class EmailTencent extends EmailBase<EmailTencentNative, EmailTencentOpti
       ...(wire.cc.length === 0 ? {} : { Cc: wire.cc.map((a) => a.address) }),
       ...(bcc.length === 0 ? {} : { Bcc: bcc }),
       ...(wire.replyTo === undefined ? {} : { ReplyToAddresses: wire.replyTo.address }),
-      Simple: {
-        ...(wire.html === undefined ? {} : { Html: base64(wire.html) }),
-        ...(wire.text === undefined ? {} : { Text: base64(wire.text) }),
-      },
+      ...(wire.template === undefined
+        ? {
+            Simple: {
+              ...(wire.html === undefined ? {} : { Html: base64(wire.html) }),
+              ...(wire.text === undefined ? {} : { Text: base64(wire.text) }),
+            },
+          }
+        : {
+            Template: {
+              TemplateID: this.numericTemplateId(wire.template),
+              TemplateData: JSON.stringify(wire.template.data),
+            },
+          }),
       ...(wire.attachments.length === 0
         ? {}
         : {

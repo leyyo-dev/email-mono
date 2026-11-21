@@ -29,6 +29,9 @@ emailSuite(1, async () => {
   await email.connect();
   return {
     email,
+    // Tencent numbers its templates and needs a subject next to one.
+    templateId: '100091',
+    templateSubject: true,
     failNext: (failure) => api.next.push(FAILURES[failure]),
     deliveries: () => api.delivered,
   };

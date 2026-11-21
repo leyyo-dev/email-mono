@@ -17,7 +17,15 @@ import { EmailRejectedError } from './email-rejected.error.ts';
 import { EmailTimeoutError } from './email-timeout.error.ts';
 import { EmailUnavailableError } from './email-unavailable.error.ts';
 import { emailHooks, type EmailHook } from './hooks.ts';
-import type { EmailMessage, EmailRecipient, EmailSent, WireAddress, WireEmail } from './message.ts';
+import type {
+  EmailMessage,
+  EmailRecipient,
+  EmailSent,
+  WireAddress,
+  WireContentEmail,
+  WireEmail,
+  WireTemplate,
+} from './message.ts';
 import { emailMetrics, type EmailOutcome } from './metrics.ts';
 import { wireBuilder } from './wire-builder.ts';
 
@@ -378,6 +386,31 @@ export abstract class EmailBase<
         });
       }
     }
+  }
+
+  /**
+   * Refuses a message with a template, for a driver whose provider has no stored templates:
+   * `EmailInvalidError` with `field: 'template'`, before the call. After it, `wire` has its own
+   * content.
+   * @throws {EmailInvalidError}
+   */
+  protected refuseTemplate(wire: WireEmail): asserts wire is WireContentEmail {
+    if (wire.template !== undefined) {
+      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'template' });
+    }
+  }
+
+  /**
+   * The id of a template as a number, for a provider whose template ids are numbers (Brevo,
+   * Mailjet, Tencent): digits only, a safe integer above 0.
+   * @throws {EmailInvalidError} with `field: 'template'` for another id, before the call.
+   */
+  protected numericTemplateId(template: WireTemplate): number {
+    const id = /^\d+$/.test(template.id) ? Number(template.id) : Number.NaN;
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'template' });
+    }
+    return id;
   }
 
   /** What `.native(...)` gave the driver; `undefined` without it. */

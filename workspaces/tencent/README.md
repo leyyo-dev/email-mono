@@ -64,11 +64,11 @@ not used.
 
 ## Before you send: templates
 
-Tencent sends with **templates** by default. `Simple` content (an HTML and a text body given in
-the call, what this driver sends) is **only open to accounts Tencent configured for it** on
-request; another account gets `FailedOperation.WithOutPermission` (`EmailAuthenticationError`, a
-setup problem) at the first send. The base's message has no template; sending Tencent's templates
-is an open decision (`docs/design.md`).
+Tencent sends with **templates** by default: a message with `template: { id, data }` (the
+template's numeric id, its variables) and a `subject` is the path every account can take.
+`Simple` content (an HTML and a text body given in the call) is **only open to accounts Tencent
+configured for it** on request; another account gets `FailedOperation.WithOutPermission`
+(`EmailAuthenticationError`, a setup problem) at the first send.
 
 ## How it sends
 
@@ -90,6 +90,10 @@ is an open decision (`docs/design.md`).
   and base64 makes the files larger).
 - **Answer**: `MessageId` is the `messageId`; every recipient is `accepted`. Tencent allows 20
   `SendEmail` calls a second.
+- **Templates**: `Template: { TemplateID, TemplateData }` instead of `Simple`: the id is a number
+  (another is refused, `field: 'template'`), the data JSON of 800 bytes at most (`field:
+'template'`). `SendEmail` needs a `Subject` next to a template too (it may hold the template's
+  variables): a template message without `subject` is refused (`field: 'subject'`) before the call.
 
 ## Errors
 
@@ -122,7 +126,8 @@ with a fixed fake key: the SDK signs every request, the fake answers `{ Response
 or `{ Response: { Error } }`. No test reaches the network.
 
 `test/live.test.ts` sends one real message through Tencent Cloud SES when these are all set, and
-is skipped otherwise (the account must be allowed to send without a template):
+is skipped otherwise (the account must be allowed to send without a template);
+`EMAIL_TENCENT_TEST_TEMPLATE_ID` (a template of the account) adds one message sent with it:
 
 ```sh
 EMAIL_TENCENT_SECRET_ID=<SecretId> \
@@ -131,6 +136,7 @@ EMAIL_TENCENT_REGION=ap-singapore \
 EMAIL_TENCENT_ENDPOINT=https://ses.intl.tencentcloudapi.com \
 EMAIL_TENCENT_FROM=<a verified sender address> \
 EMAIL_TENCENT_TEST_TO=<the recipient> \
+EMAIL_TENCENT_TEST_TEMPLATE_ID=<a template id, optional> \
 npx vitest run test/live.test.ts
 ```
 

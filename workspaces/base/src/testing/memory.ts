@@ -13,11 +13,14 @@ import {
 /** The options of a memory connection: only those every driver shares (`from`, the limits). */
 export type EmailMemoryOptions = EmailOptions;
 
-/** A message `EmailMemory` was asked to send, as the driver got it, with the id it answered. */
-export interface EmailMemoryMessage extends WireEmail {
+/**
+ * A message `EmailMemory` was asked to send, as the driver got it (its template as it was, when it
+ * had one), with the id it answered: `memory-1`, `memory-2`, ...
+ */
+export type EmailMemoryMessage = WireEmail & {
   /** The id it answered: `memory-1`, `memory-2`, ... */
   readonly messageId: string;
-}
+};
 
 /** The setup of `EmailMemory`: `.configure({ ... })` with options only, `.attach()`. */
 export class EmailMemorySetup extends EmailSetup<EmailMemory, EmailMemoryOptions> {}

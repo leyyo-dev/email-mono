@@ -178,8 +178,18 @@ export class EmailMailjet extends EmailBase<HttpClient, EmailMailjetOptions> {
       ...(wire.cc.length === 0 ? {} : { Cc: wire.cc.map((a) => this._mailboxOf(a)) }),
       ...(wire.bcc.length === 0 ? {} : { Bcc: wire.bcc.map((a) => this._mailboxOf(a)) }),
       ...(wire.replyTo === undefined ? {} : { ReplyTo: this._mailboxOf(wire.replyTo) }),
-      Subject: wire.subject,
+      ...(wire.subject === undefined ? {} : { Subject: wire.subject }),
       ...(wire.text === undefined ? {} : { TextPart: wire.text }),
+      // A template of Mailjet by its numeric id, its variables read by the template language.
+      ...(wire.template === undefined
+        ? {}
+        : {
+            TemplateID: this.numericTemplateId(wire.template),
+            TemplateLanguage: true,
+            ...(Object.keys(wire.template.data).length === 0
+              ? {}
+              : { Variables: wire.template.data }),
+          }),
       ...(wire.html === undefined ? {} : { HTMLPart: wire.html }),
       ...(files.length === 0 ? {} : { Attachments: files.map((a) => this._fileOf(a)) }),
       ...(inline.length === 0 ? {} : { InlinedAttachments: inline.map((a) => this._fileOf(a)) }),

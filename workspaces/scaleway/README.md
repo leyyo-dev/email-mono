@@ -81,6 +81,8 @@ no `Authorization`: the key goes in `X-Auth-Token`.
 - **Answer**: one email per recipient, one Message-ID for all: the `message_id` of the first is the
   `messageId` (its `id` without it); every recipient is `accepted`.
 - No retries (`docs/design.md`).
+- **Templates**: refused (`field: 'template'`) before the call: the send API of Transactional Email
+  has no stored templates.
 
 ## Errors
 

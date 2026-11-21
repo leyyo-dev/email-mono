@@ -73,6 +73,10 @@ options, the credentials are the driver's, and the start warns when `.native` se
 - **Answer**: `{ MessageId }` is the `messageId`; every recipient is `accepted`.
 - **No retries**: the SDK tries once (`maxAttempts: 1`, `docs/design.md`); the `AbortSignal` of the
   send stops its request.
+- **Templates**: `Content.Template` with `TemplateName` (an id starting with `arn:` goes as
+  `TemplateArn`) and the data as JSON in `TemplateData` (262,144 characters at most, else refused,
+  `field: 'template'`), with the headers and the files. The template renders the subject: a
+  `subject` is refused (`field: 'subject'`) before the call.
 
 ## Errors
 

@@ -75,6 +75,9 @@ that inbox instead of being delivered (a test or staging environment); the bulk 
 - A message without `to` (only `cc` or `bcc`) is refused with `EmailInvalidError` (`field: 'to'`)
   before the call: Mailtrap needs a `to`.
 - No retries (`docs/design.md`).
+- **Templates**: `template_uuid` (the template's UUID) and the data as `template_variables`. The
+  template sets the subject and the category: a `subject` is refused (`field: 'subject'`) before the
+  call, the tags are dropped.
 
 ## Errors
 

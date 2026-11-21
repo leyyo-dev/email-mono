@@ -101,6 +101,8 @@ no baggage.
   takes); every recipient is `accepted`. Gmail's limits (the size of a message, the messages a day
   of a mailbox) are answered by Gmail (`EmailRejectedError`, `EmailQuotaError`).
 - No retries (`docs/design.md`).
+- **Templates**: refused (`field: 'template'`) before the call: `messages.send` of Gmail has no
+  stored templates.
 
 ## Errors
 

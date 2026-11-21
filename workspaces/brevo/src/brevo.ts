@@ -167,8 +167,15 @@ export class EmailBrevo extends EmailBase<HttpClient, EmailBrevoOptions> {
       ...(wire.cc.length === 0 ? {} : { cc: wire.cc.map((a) => this._mailboxOf(a)) }),
       ...(wire.bcc.length === 0 ? {} : { bcc: wire.bcc.map((a) => this._mailboxOf(a)) }),
       ...(wire.replyTo === undefined ? {} : { replyTo: this._mailboxOf(wire.replyTo) }),
-      subject: wire.subject,
+      ...(wire.subject === undefined ? {} : { subject: wire.subject }),
       ...(wire.html === undefined ? {} : { htmlContent: wire.html }),
+      // A template of Brevo by its numeric id; the subject overrides its own.
+      ...(wire.template === undefined
+        ? {}
+        : {
+            templateId: this.numericTemplateId(wire.template),
+            ...(Object.keys(wire.template.data).length === 0 ? {} : { params: wire.template.data }),
+          }),
       ...(wire.text === undefined ? {} : { textContent: wire.text }),
       ...(wire.attachments.length === 0
         ? {}

@@ -93,6 +93,8 @@ cloud, so a connection without them stops the start (`leyyo.email.yandex.missing
   message, 1 message per second, 200 messages a day. A message above them is refused by Postbox
   (`EmailRejectedError`, `EmailQuotaError`).
 - **Answer**: `{ MessageId }` is the `messageId`; every recipient is `accepted`. No call at connect.
+- **Templates**: refused (`field: 'template'`) before the call: Postbox takes only a template given
+  whole in the request (`TemplateContent`), none stored.
 
 ## Errors
 

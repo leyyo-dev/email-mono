@@ -46,7 +46,10 @@ package's `src/namespace.ts` (`FQN.of('X')`, prefix `leyyo.email`), made with `l
   (`HttpClientTimeoutError`, `HttpClientNetworkError`, an `HttpError` of a status): `mapError`
   hands everything but the package's own classes and a `DeveloperError` to it. What its provider
   cannot take that the base allows (a message without `to` for the HTTP APIs) it refuses with
-  `EmailInvalidError` before the call. It never sends a message again on its own (`maxRequeues: 0`
+  `EmailInvalidError` before the call. A provider without stored templates refuses a template
+  message with `refuseTemplate(wire)` of the base, first in `deliver`; one whose templates are
+  numbered takes the id through `numericTemplateId` (`docs/design.md` decision 25). A template's
+  `data` is never logged. It never sends a message again on its own (`maxRequeues: 0`
   of nodemailer's pool).
 - Error classes: one per kind (`err`), each in its own file, with its `en` text in
   `src/assets/i18n/en.json`; a test checks them. Only `EmailUnavailableError` marks an optional

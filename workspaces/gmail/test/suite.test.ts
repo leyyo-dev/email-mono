@@ -32,6 +32,8 @@ emailSuite(1, async () => {
   await email.connect();
   return {
     email,
+    // No stored templates over its API.
+    refuses: ['template'],
     failNext: (failure) => gmail.next.push(FAILURES[failure]),
     deliveries: () => gmail.delivered,
   };

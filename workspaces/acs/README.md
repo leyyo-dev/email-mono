@@ -105,6 +105,8 @@ the tracking and the limits is sealed.
   Internet message id. **The driver never polls the operation**: the delivery is followed in Azure
   Monitor or Event Grid (by that id), and every poll would count against the resource's status
   limit. Every recipient is `accepted`.
+- **Templates**: refused (`field: 'template'`) before the call: `emails:send` of ACS has no stored
+  templates.
 
 ## Errors
 

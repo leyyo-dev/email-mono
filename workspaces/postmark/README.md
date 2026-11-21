@@ -77,6 +77,9 @@ baggage and no `Authorization`: only the server token in its own header. Postmar
 - A message without `to` (only `cc` or `bcc`) is refused with `EmailInvalidError` (`field: 'to'`)
   before the call: Postmark needs a `To`.
 - No retries (`docs/design.md`).
+- **Templates**: a message with a template goes to `POST /email/withTemplate`: an id of digits as
+  `TemplateId` (a number), any other as `TemplateAlias`, the data as `TemplateModel`. The template
+  renders the subject, so a `subject` next to it is refused (`field: 'subject'`) before the call.
 
 ## Errors
 

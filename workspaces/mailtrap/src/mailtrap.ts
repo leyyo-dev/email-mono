@@ -105,6 +105,10 @@ export class EmailMailtrap extends EmailBase<HttpClient, EmailMailtrapOptions> {
       // Mailtrap needs a `to`; a message to cc or bcc only never reaches it.
       throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'to' });
     }
+    if (wire.template !== undefined && wire.subject !== undefined) {
+      // The template renders the subject; Mailtrap refuses one next to it.
+      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'subject' });
+    }
     const { body } = await native.post<MailtrapAnswer | undefined>(this._path, this._bodyOf(wire), {
       signal,
       retry: false,
@@ -139,8 +143,16 @@ export class EmailMailtrap extends EmailBase<HttpClient, EmailMailtrapOptions> {
       ...(wire.cc.length === 0 ? {} : { cc: wire.cc.map((a) => this._mailboxOf(a)) }),
       ...(wire.bcc.length === 0 ? {} : { bcc: wire.bcc.map((a) => this._mailboxOf(a)) }),
       ...(wire.replyTo === undefined ? {} : { reply_to: this._mailboxOf(wire.replyTo) }),
-      subject: wire.subject,
+      ...(wire.subject === undefined ? {} : { subject: wire.subject }),
       ...(wire.text === undefined ? {} : { text: wire.text }),
+      ...(wire.template === undefined
+        ? {}
+        : {
+            template_uuid: wire.template.id,
+            ...(Object.keys(wire.template.data).length === 0
+              ? {}
+              : { template_variables: wire.template.data }),
+          }),
       ...(wire.html === undefined ? {} : { html: wire.html }),
       ...(wire.attachments.length === 0
         ? {}
@@ -155,7 +167,8 @@ export class EmailMailtrap extends EmailBase<HttpClient, EmailMailtrapOptions> {
             })),
           }),
       ...(Object.keys(wire.headers).length === 0 ? {} : { headers: wire.headers }),
-      ...(tag === undefined ? {} : { category: tag }),
+      // The category of a template is the template's own; Mailtrap refuses one next to it.
+      ...(tag === undefined || wire.template !== undefined ? {} : { category: tag }),
     };
   }
 

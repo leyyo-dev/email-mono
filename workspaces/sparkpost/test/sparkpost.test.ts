@@ -65,6 +65,13 @@ const MESSAGE: EmailMessage = {
   tags: ['rental', 'receipt'],
 };
 
+/** A message with a template of the provider instead of its own content. */
+const TEMPLATED: EmailMessage = {
+  from: 'Velo Rentals <noreply@velo.example>',
+  to: 'zofia.wojcik@mail.example',
+  template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
+};
+
 describe('[3.1] the request', () => {
   test('[3.1.1] posts a transmission with the key and answers results.id', async () => {
     const before = api.requests().length;
@@ -132,6 +139,33 @@ describe('[3.1] the request', () => {
     await assert.rejects(email.send(message), EmailRejectedError);
     api.next.push({ body: { results: {} } });
     await assert.rejects(email.send(message), EmailProviderError);
+  });
+
+  test('[3.1.3] a stored template: template_id, substitution_data, the rest in override', async () => {
+    const email = await connected();
+    await email.send({
+      ...TEMPLATED,
+      cc: 'lars.ostergaard@velo.example',
+      replyTo: 'support@velo.example',
+      subject: 'Welcome',
+      headers: { 'X-Rental-Id': 'R-1001' },
+    });
+    const body = api.requests().at(-1)?.body as Record<string, unknown>;
+    testMatch.same(body['content'], { template_id: 'welcome' });
+    testMatch.same(body['substitution_data'], { name: 'Zofia', bikes: 2 });
+    testMatch.same(body['override'], {
+      from: { email: 'noreply@velo.example', name: 'Velo Rentals' },
+      reply_to: 'support@velo.example',
+      // No CC header: SparkPost takes none in override.
+      headers: { 'X-Rental-Id': 'R-1001', Subject: 'Welcome' },
+    });
+    const before = api.requests().length;
+    const e = await testTool.rejectionOf(
+      email.send({ ...TEMPLATED, attachments: [{ filename: 'a.txt', content: 'a' }] }),
+    );
+    assert.ok(e instanceof EmailInvalidError);
+    assert.equal(e.params['field'], 'attachments');
+    assert.equal(api.requests().length, before);
   });
 });
 

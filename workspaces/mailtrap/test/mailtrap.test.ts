@@ -60,6 +60,13 @@ const MESSAGE: EmailMessage = {
   tags: ['rental', 'receipt'],
 };
 
+/** A message with a template of the provider instead of its own content. */
+const TEMPLATED: EmailMessage = {
+  from: 'Velo Rentals <noreply@velo.example>',
+  to: 'zofia.wojcik@mail.example',
+  template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
+};
+
 describe('[3.1] the request', () => {
   test('[3.1.1] posts the message with the token and answers the first message id', async () => {
     const before = api.requests().length;
@@ -122,6 +129,25 @@ describe('[3.1] the request', () => {
       email.send({ to: 'zofia.wojcik@mail.example', subject: 'Hi', text: 'Hello' }),
       EmailProviderError,
     );
+  });
+
+  test('[3.1.4] a template goes as template_uuid and template_variables, without a category or a subject', async () => {
+    const email = await connected();
+    const uuid = '3d1f2c6e-6a0b-4f3e-9d6e-2f7c8b9a0e1d';
+    await email.send({
+      ...TEMPLATED,
+      tags: ['rental'],
+      template: { id: uuid, data: { name: 'Zofia' } },
+    });
+    const body = api.requests().at(-1)?.body as Record<string, unknown>;
+    testMatch.like(body, { template_uuid: uuid, template_variables: { name: 'Zofia' } });
+    assert.equal(body['category'], undefined);
+    assert.equal(body['subject'], undefined);
+    const before = api.requests().length;
+    const e = await testTool.rejectionOf(email.send({ ...TEMPLATED, subject: 'Welcome' }));
+    assert.ok(e instanceof EmailInvalidError);
+    assert.equal(e.params['field'], 'subject');
+    assert.equal(api.requests().length, before);
   });
 });
 

@@ -17,6 +17,7 @@ import {
   type WireAddress,
   type WireAttachment,
   type WireEmail,
+  type WireTemplate,
 } from '@leyyo/email';
 import {
   HttpClient,
@@ -187,6 +188,9 @@ export class EmailSparkpost extends EmailBase<HttpClient, EmailSparkpostOptions>
       ...wire.headers,
       ...(wire.cc.length === 0 ? {} : { CC: wire.cc.map((a) => a.formatted).join(', ') }),
     };
+    if (wire.template !== undefined) {
+      return { recipients, ...this._templateOf(wire, wire.template) };
+    }
     const files = wire.attachments.filter((a) => a.contentId === undefined);
     const inline = wire.attachments.filter((a) => a.contentId !== undefined);
     return {
@@ -204,6 +208,32 @@ export class EmailSparkpost extends EmailBase<HttpClient, EmailSparkpostOptions>
         ...(inline.length === 0
           ? {}
           : { inline_images: inline.map((a) => this._fileOf(a, a.contentId ?? a.filename)) }),
+      },
+    };
+  }
+
+  /**
+   * A stored template: `content.template_id`, its data as `substitution_data`, and in `override`
+   * (a stored template applies no `content` but its id) the sender, the reply-to address and the
+   * headers, the subject among them. SparkPost takes no `CC` header there (each recipient sets
+   * its own), so the copies are sent but listed in no header.
+   * @throws {EmailInvalidError} for files: a stored template sends its own.
+   */
+  private _templateOf(wire: WireEmail, template: WireTemplate): Record<string, unknown> {
+    if (wire.attachments.length > 0) {
+      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'attachments' });
+    }
+    const headers = {
+      ...wire.headers,
+      ...(wire.subject === undefined ? {} : { Subject: wire.subject }),
+    };
+    return {
+      content: { template_id: template.id },
+      ...(Object.keys(template.data).length === 0 ? {} : { substitution_data: template.data }),
+      override: {
+        from: this._addressOf(wire.from),
+        ...(wire.replyTo === undefined ? {} : { reply_to: wire.replyTo.formatted }),
+        ...(Object.keys(headers).length === 0 ? {} : { headers }),
       },
     };
   }

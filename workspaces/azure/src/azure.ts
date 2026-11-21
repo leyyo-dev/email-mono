@@ -15,6 +15,7 @@ import {
   type EmailSent,
   type EmailSettings,
   type WireAddress,
+  type WireContentEmail,
   type WireEmail,
 } from '@leyyo/email';
 import {
@@ -172,6 +173,7 @@ export class EmailAzure extends EmailBase<HttpClient, EmailAzureOptions> {
     wire: WireEmail,
     signal: AbortSignal,
   ): Promise<EmailSent> {
+    this.refuseTemplate(wire);
     this._checkHeaders(wire);
     this._checkSize(wire);
     const path = `users/${this._mailboxOf(wire.from.address)}/sendMail`;
@@ -282,7 +284,7 @@ export class EmailAzure extends EmailBase<HttpClient, EmailAzureOptions> {
   }
 
   /** The `message` of `sendMail`. */
-  private _messageOf(wire: WireEmail): Record<string, unknown> {
+  private _messageOf(wire: WireContentEmail): Record<string, unknown> {
     const headers = Object.entries(wire.headers).map(([name, value]) => ({ name, value }));
     return {
       subject: wire.subject,

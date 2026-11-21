@@ -108,6 +108,10 @@ Another region (Sydney, ...) is given as `baseUrl` from Alibaba's list of endpoi
 - **Answer**: `EnvId` (the id of the sending in DirectMail's records) is the `messageId`, else
   `RequestId`; every recipient is `accepted`.
 - No retries (`docs/design.md`).
+- **Templates**: `Template` (sent as JSON) with `TemplateId` and `TemplateData`, every value a
+  string as DirectMail takes them (a number or a boolean is turned into one; an object or a list is
+  refused, `field: 'template'`). DirectMail ignores `Subject` and the bodies with a template but
+  needs `Subject`: the message's, else the template's id.
 
 ## Errors
 
@@ -140,7 +144,8 @@ The signature is checked against the example of Alibaba Cloud's RPC signature do
 signature again apart from the driver's code. No test reaches the network.
 
 `test/live.test.ts` sends one real message through DirectMail when these are all set, and is
-skipped otherwise:
+skipped otherwise; `EMAIL_ALIBABA_TEST_TEMPLATE_ID` (a template of the account) adds one message
+sent with it:
 
 ```sh
 EMAIL_ALIBABA_ACCESS_KEY_ID=<AccessKey id> \
@@ -148,6 +153,7 @@ EMAIL_ALIBABA_ACCESS_KEY_SECRET=<AccessKey secret> \
 EMAIL_ALIBABA_BASE_URL=https://dm.ap-southeast-1.aliyuncs.com/ \
 EMAIL_ALIBABA_FROM=<a sender address configured in DirectMail> \
 EMAIL_ALIBABA_TEST_TO=<the recipient> \
+EMAIL_ALIBABA_TEST_TEMPLATE_ID=<a template id, optional> \
 npx vitest run test/live.test.ts
 ```
 

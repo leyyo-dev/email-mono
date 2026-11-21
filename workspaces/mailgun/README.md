@@ -79,6 +79,8 @@ answers 404 for it.
 - A message without `to` (only `cc` or `bcc`) is refused with `EmailInvalidError` (`field: 'to'`)
   before the call: Mailgun needs a `to`.
 - No retries (`docs/design.md`).
+- **Templates**: `template` (the template's name) and its data as `t:variables` (JSON); a `subject`
+  overrides the template's, without one the template's is used.
 
 ## Errors
 

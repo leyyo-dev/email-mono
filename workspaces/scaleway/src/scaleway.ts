@@ -15,6 +15,7 @@ import {
   type EmailSent,
   type EmailSettings,
   type WireAddress,
+  type WireContentEmail,
   type WireEmail,
 } from '@leyyo/email';
 import {
@@ -132,6 +133,7 @@ export class EmailScaleway extends EmailBase<HttpClient, EmailScalewayOptions> {
     wire: WireEmail,
     signal: AbortSignal,
   ): Promise<EmailSent> {
+    this.refuseTemplate(wire);
     const bytes = wire.attachments.reduce((sum, a) => sum + a.content.byteLength, 0);
     if (bytes > EMAIL_SCALEWAY_MAX_ATTACHMENT_BYTES) {
       throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'attachments' });
@@ -179,7 +181,7 @@ export class EmailScaleway extends EmailBase<HttpClient, EmailScalewayOptions> {
   }
 
   /** The body of `POST .../emails`. */
-  private _bodyOf(wire: WireEmail): Record<string, unknown> {
+  private _bodyOf(wire: WireContentEmail): Record<string, unknown> {
     const headers = Object.entries(wire.headers).map(([key, value]) => ({ key, value }));
     if (wire.replyTo !== undefined) {
       headers.push({ key: 'Reply-To', value: wire.replyTo.formatted });

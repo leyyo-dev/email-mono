@@ -29,6 +29,8 @@ emailSuite(1, async () => {
   await email.connect();
   return {
     email,
+    // Brevo numbers its templates.
+    templateId: '17',
     failNext: (failure) => api.next.push(FAILURES[failure]),
     deliveries: () => api.delivered,
   };

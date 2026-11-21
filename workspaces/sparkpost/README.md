@@ -82,6 +82,11 @@ through `https://api.eu.sparkpost.com` (`EMAIL_SPARKPOST_EU_BASE_URL`).
 - A message without `to` (only `cc` or `bcc`) is refused with `EmailInvalidError` (`field: 'to'`)
   before the call: its copies would have no `To` to show.
 - No retries (`docs/design.md`); SparkPost's `Idempotency-Key` is not sent yet.
+- **Templates**: a stored template goes as `content: { template_id }` and its data as
+  `substitution_data`. SparkPost applies nothing else of `content` with it, so the sender, the
+  reply-to address and the headers go in `override` (`from`, `reply_to`, `headers`), the `subject`
+  as its `Subject` header. SparkPost takes no `CC` header there: the copies are sent but listed in
+  no header. Files are refused (`field: 'attachments'`) before the call.
 
 ## Errors
 

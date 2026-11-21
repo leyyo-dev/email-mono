@@ -181,12 +181,14 @@ export class EmailSendgrid extends EmailBase<HttpClient, EmailSendgridOptions> {
           to,
           ...(cc === undefined || cc.length === 0 ? {} : { cc }),
           ...(bcc === undefined || bcc.length === 0 ? {} : { bcc }),
+          ...(wire.template === undefined ? {} : { dynamic_template_data: wire.template.data }),
         },
       ],
       from: this._addressOf(wire.from),
       ...(wire.replyTo === undefined ? {} : { reply_to: this._addressOf(wire.replyTo) }),
-      subject: wire.subject,
-      content,
+      ...(wire.subject === undefined ? {} : { subject: wire.subject }),
+      // A dynamic template renders the content; its own subject wins over the message's.
+      ...(wire.template === undefined ? { content } : { template_id: wire.template.id }),
       ...(wire.attachments.length === 0
         ? {}
         : {

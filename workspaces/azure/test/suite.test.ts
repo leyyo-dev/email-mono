@@ -33,6 +33,8 @@ emailSuite(1, async () => {
   await email.connect();
   return {
     email,
+    // No stored templates over its API.
+    refuses: ['template'],
     failNext: (failure) => graph.next.push(FAILURES[failure]),
     deliveries: () => graph.delivered,
   };

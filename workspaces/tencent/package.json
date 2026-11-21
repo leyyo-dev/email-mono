@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-tencent",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The Tencent Cloud SES driver of the Leyyo e-mail senders: SendEmail of its API 3.0 through the Tencent Cloud SDK (TC3-HMAC-SHA256 signing)",
   "keywords": [
     "leyyo",

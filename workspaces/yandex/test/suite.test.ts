@@ -28,7 +28,8 @@ emailSuite(1, async () => {
   await email.connect();
   return {
     email,
-    refuses: ['reply-to'],
+    // Postbox takes only templates given in the request, none stored.
+    refuses: ['reply-to', 'template'],
     failNext: (failure) => api.next.push(FAILURES[failure]),
     deliveries: () => api.delivered,
   };

@@ -83,6 +83,8 @@ baggage: only the token, as `Authorization: Bearer ...`.
 - **Answer**: `result.message_id` is the `messageId`; every recipient is `accepted` but those in
   `permanent_bounces` and `suppressed_recipients`. A `200` with `success: false` fails by its code.
 - No retries (`docs/design.md`).
+- **Templates**: refused (`field: 'template'`) before the call: `email/sending/send` has no stored
+  templates.
 
 ## Errors
 

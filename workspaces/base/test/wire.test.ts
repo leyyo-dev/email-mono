@@ -127,6 +127,26 @@ describe('[4.1] the message drivers get', () => {
     testMatch.same(sent.headers, { 'List-Unsubscribe': '<mailto:unsubscribe@velo.example>' });
     testMatch.same(sent.tags, ['invoice']);
   });
+
+  test('[4.1.5] a template message keeps its id and data, without a body; the subject is optional', async () => {
+    const email = await memory();
+    const data = { name: 'Ada', rental: { id: 'R-1001', bikes: 2 } };
+    await email.send({ to: 'ada@mail.example', template: { id: '  welcome  ', data } });
+    const sent = email.last;
+    assert.ok(sent !== undefined);
+    testMatch.same(sent.template, { id: 'welcome', data });
+    assert.equal(sent.subject, undefined);
+    assert.equal(sent.text, undefined);
+    assert.equal(sent.html, undefined);
+    await email.send({ to: 'ada@mail.example', subject: ' Welcome ', template: { id: '17' } });
+    testMatch.same(email.last?.template, { id: '17', data: {} });
+    assert.equal(email.last?.subject, 'Welcome');
+    // An empty body is no body, as without a template.
+    await email.send({ to: 'ada@mail.example', text: '', template: { id: 'welcome' } });
+    const last = email.sent.at(-1);
+    assert.ok(last !== undefined);
+    assert.equal(last.text, undefined);
+  });
 });
 
 describe('[4.2] invalid messages', () => {
@@ -179,5 +199,32 @@ describe('[4.2] invalid messages', () => {
     const email = EmailMemory.create().configure({ from: 'Velo' }).attach();
     assert.equal(await testTool.rejectionCodeOf(email.connect()), 'leyyo.email.wrong-from');
     assert.equal(email.isConnected, false);
+  });
+
+  test('[4.2.4] a template excludes a body; without one the subject is required', async () => {
+    const email = await memory();
+    const template = { id: 'welcome' };
+    const cases: [string, EmailMessage][] = [
+      ['body', { to: 'ada@mail.example', template, text: 'Hi' }],
+      ['body', { to: 'ada@mail.example', template, html: '<p>Hi</p>' }],
+      ['subject', { to: 'ada@mail.example', template, subject: ' ' }],
+      ['subject', { to: 'ada@mail.example', template, subject: 'Hi\r\nBcc: x@mail.example' }],
+      ['template', { to: 'ada@mail.example', template: { id: '' } }],
+      ['template', { to: 'ada@mail.example', template: { id: 'wel\ncome' } }],
+      [
+        'template',
+        {
+          to: 'ada@mail.example',
+          template: { id: 'welcome', data: [] as unknown as Record<string, unknown> },
+        },
+      ],
+      ['subject', { to: 'ada@mail.example', text: 'Hi' }],
+    ];
+    for (const [field, message] of cases) {
+      const e = await testTool.rejectionOf(email.send(message));
+      assert.ok(e instanceof EmailInvalidError, field);
+      testMatch.like(e.params, { connection: 'main', field, $status: 400 });
+    }
+    testMatch.same(email.sent, []);
   });
 });

@@ -180,7 +180,7 @@ metrics and mapped errors. Decided 2026-11-21.
     header (decision 15). Its older HmacSHA256 signature in the form body would fit `HttpClient`,
     but Tencent limits such a request to 1 MB (TC3: 10 MB), which would cut the 4 MB of files SES
     takes; so the SDK, with `reqTimeout` and the send's `signal`. Tencent sends templates by
-    default; `Simple` content (this driver's) is open only to accounts Tencent configured for it.
+    default (decision 25); `Simple` content is open only to accounts Tencent configured for it.
 20. **ACS over the Azure SDK's HTTP pipeline, not `@azure/communication-email`** (2026-11-21):
     the access key signs in `Authorization` (decision 15). `@azure/communication-email` 1.1 sends
     through a long-running-operation poller whose `beginSend` always reads the operation once after
@@ -220,6 +220,45 @@ accounts/{accountId}/email/sending/send` of the API v4 with the API token as a b
     `AsyncLocalStorage`. The body is the MIME as a string: the SDK signs only a string or a stream.
     The id is the `envelopeId`; the `suppressedRecipients` are not `accepted`. Authentication is
     the API signing key of a user (no `~/.oci/config`, no instance principal yet).
+25. **Templates of the provider** (2026-11-21): `EmailMessage` has an optional
+    `template?: EmailTemplate` (`{ id: string; data?: Record<string, unknown> }`): `id` is the
+    provider's id or name of a stored template, as a string, `data` its variables. A message
+    carries a template or its own content: with `template` the base refuses `text` and `html`
+    (`EmailInvalidError`, `field: 'body'`), an empty id or `data` that is no object
+    (`field: 'template'`), and `subject` is optional (most providers take it from the template);
+    without `template` the rules stay as they were. Drivers get `WireEmail` as a union,
+    `WireContentEmail` (`subject`, `text`, `html`) or `WireTemplateEmail` (`template` with `data`
+    always present, `subject` when given), told apart by `template === undefined`, so a driver
+    cannot read a body of a template message by mistake. Each driver maps what its provider's
+    current API documents and refuses the rest before the call:
+    - **Mapped**: Resend (`template: { id, variables }`, a subject overrides), SendGrid
+      (`template_id`, `dynamic_template_data` of the personalization, no `content`), Postmark
+      (`POST /email/withTemplate`, `TemplateId` for an id of digits else `TemplateAlias`,
+      `TemplateModel`; a subject refused), Mailgun (`template`, `t:variables` JSON), Brevo
+      (`templateId`, `params`), Mailjet (`TemplateID`, `TemplateLanguage: true`, `Variables`),
+      SparkPost (`content.template_id`, `substitution_data`; a stored template applies nothing else
+      of `content`, so the sender, reply-to and headers, the subject as a `Subject` header, go in
+      `override`; its `CC` header cannot be set there, files are refused), Mailtrap
+      (`template_uuid`, `template_variables`; a subject refused, the category dropped: the
+      template has its own), SES (`Content.Template`, `TemplateName` or `TemplateArn` for an id
+      starting `arn:`, `TemplateData` JSON, with headers and files; a subject refused), Tencent
+      (`Template { TemplateID, TemplateData }` JSON of 800 bytes at most, instead of `Simple`; its
+      `SendEmail` needs a subject next to it, so a template without one is refused) and Alibaba
+      (`SingleSendMail` has `Template`, a JSON parameter with `TemplateId` and
+      `TemplateData` of string values; it ignores `Subject` and the bodies with it but requires
+      `Subject`, so the template's id stands in for a missing one).
+    - **Numeric ids**: Brevo, Mailjet and Tencent number their templates; an id that is not a
+      safe positive integer is refused (`field: 'template'`) through `numericTemplateId` of the
+      base. Postmark takes both forms, so it chooses by the id.
+    - **Refused** (`field: 'template'`, `refuseTemplate` of the base, and `'template'` in the
+      suite's `refuses`): SMTP, Microsoft Graph, Gmail, ACS, Scaleway, Cloudflare, Oracle, and
+      Yandex Postbox (its `Content.Template` takes only a template given whole in the request,
+      `TemplateContent`, none stored by name).
+    - Hooks and metrics are unchanged. `data` may hold personal data: nothing of the package logs a
+      message, and the `$leyyo` view holds only the options, so it never prints the values.
+    - The shared suite sends a template message (`templateId`, `templateSubject` of its target)
+      unless the driver refuses it, and checks that a body next to a template never reaches the
+      driver; a live test of a mapping driver sends one with `EMAIL_{DRIVER}_TEST_TEMPLATE_ID`.
 
 ## Drivers
 

@@ -22,9 +22,13 @@ export type {
   EmailMessage,
   EmailRecipient,
   EmailSent,
+  EmailTemplate,
   WireAddress,
   WireAttachment,
+  WireContentEmail,
   WireEmail,
+  WireTemplate,
+  WireTemplateEmail,
 } from './message.ts';
 export { EmailHost } from './host.ts';
 export type { EmailHook } from './hooks.ts';

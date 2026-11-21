@@ -26,8 +26,29 @@ export interface EmailAttachment {
 }
 
 /**
- * A message to send. It has at least one recipient in `to`, `cc` or `bcc`, a subject, and a text
- * or an HTML body (or both); `from` falls back to the connection's own sender.
+ * A template stored at the provider, filled with `data` when the message is sent: the provider
+ * renders the subject and the bodies. Drivers whose provider has no stored templates refuse it
+ * (`EmailInvalidError`, `field: 'template'`) before the call.
+ */
+export interface EmailTemplate {
+  /**
+   * The provider's id or name of the template, as a string: `welcome`, `d-8f1c...` (SendGrid),
+   * `4815162` (Brevo, Mailjet, Tencent and Postmark ids are numbers; such a driver refuses an id
+   * that is not one).
+   */
+  readonly id: string;
+  /**
+   * The variables of the template, as the provider's template language reads them. They may hold
+   * personal data: the package never logs or prints them.
+   */
+  readonly data?: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * A message to send. It has at least one recipient in `to`, `cc` or `bcc`, and either its own
+ * content (a subject, and a text or an HTML body, or both) or a `template` of the provider (no
+ * body; the subject optional, the template's own when missing); `from` falls back to the
+ * connection's own sender.
  */
 export interface EmailMessage {
   /** The sender; the connection's `from` when missing. */
@@ -40,12 +61,21 @@ export interface EmailMessage {
   readonly bcc?: EmailRecipient | readonly EmailRecipient[];
   /** Where answers go; the sender when missing. */
   readonly replyTo?: EmailRecipient;
-  /** The subject; never empty. */
-  readonly subject: string;
-  /** The plain text body. */
+  /**
+   * The subject; never empty. Required without `template`; with it, optional (the template's
+   * subject when missing), and refused by drivers whose provider takes the subject only from the
+   * template.
+   */
+  readonly subject?: string;
+  /** The plain text body; refused with `template`. */
   readonly text?: string;
-  /** The HTML body. */
+  /** The HTML body; refused with `template`. */
   readonly html?: string;
+  /**
+   * A template stored at the provider, instead of `text` and `html`; refused by the drivers
+   * whose provider has none.
+   */
+  readonly template?: EmailTemplate;
   /** The files sent with the message. */
   readonly attachments?: readonly EmailAttachment[];
   /**
@@ -93,11 +123,16 @@ export interface WireAttachment {
   readonly contentId?: string;
 }
 
-/**
- * A message as every driver gets it from `EmailBase.send`: checked, its sender resolved, every
- * recipient a `WireAddress`, every list present (empty when the message had none).
- */
-export interface WireEmail {
+/** A template as drivers get it: its id checked, its data always present. */
+export interface WireTemplate {
+  /** The provider's id or name of the template, without surrounding spaces. */
+  readonly id: string;
+  /** The variables; empty when the message gave none. Never logged. */
+  readonly data: Readonly<Record<string, unknown>>;
+}
+
+/** What every message has, with its own content or with a template. */
+interface WireEmailHead {
   /** The sender: the message's, or the connection's. */
   readonly from: WireAddress;
   /** The recipients. */
@@ -110,12 +145,6 @@ export interface WireEmail {
   readonly replyTo?: WireAddress;
   /** Every address of `to`, `cc` and `bcc`, once each, in that order: the envelope's recipients. */
   readonly recipients: readonly string[];
-  /** The subject. */
-  readonly subject: string;
-  /** The plain text body, when given. */
-  readonly text?: string;
-  /** The HTML body, when given. */
-  readonly html?: string;
   /** The files. */
   readonly attachments: readonly WireAttachment[];
   /** The headers of the message. */
@@ -123,3 +152,35 @@ export interface WireEmail {
   /** The tags. */
   readonly tags: readonly string[];
 }
+
+/** A message with its own content: a subject and a text or an HTML body. */
+export interface WireContentEmail extends WireEmailHead {
+  /** The subject. */
+  readonly subject: string;
+  /** The plain text body, when given. */
+  readonly text?: string;
+  /** The HTML body, when given. */
+  readonly html?: string;
+  /** None: the message has its own content. */
+  readonly template?: undefined;
+}
+
+/** A message sent with a template of the provider: no body, the subject when given. */
+export interface WireTemplateEmail extends WireEmailHead {
+  /** The subject, when given; the template's own otherwise. */
+  readonly subject?: string;
+  /** None: the template renders the bodies. */
+  readonly text?: undefined;
+  /** None: the template renders the bodies. */
+  readonly html?: undefined;
+  /** The template. */
+  readonly template: WireTemplate;
+}
+
+/**
+ * A message as every driver gets it from `EmailBase.send`: checked, its sender resolved, every
+ * recipient a `WireAddress`, every list present (empty when the message had none). It has its own
+ * content (`WireContentEmail`) or a template (`WireTemplateEmail`); `template === undefined` tells
+ * them apart.
+ */
+export type WireEmail = WireContentEmail | WireTemplateEmail;

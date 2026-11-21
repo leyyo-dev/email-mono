@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   EmailAuthenticationError,
+  EmailInvalidError,
   EmailProviderError,
   EmailQuotaError,
   EmailRejectedError,
@@ -55,6 +56,13 @@ const MESSAGE: EmailMessage = {
   ],
   headers: { 'X-Rental-Id': 'R-1001' },
   tags: ['rental', 'kind=receipt'],
+};
+
+/** A message with a template of the provider instead of its own content. */
+const TEMPLATED: EmailMessage = {
+  from: 'Velo Rentals <noreply@velo.example>',
+  to: 'zofia.wojcik@mail.example',
+  template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
 };
 
 describe('[3.1] the request', () => {
@@ -135,6 +143,28 @@ describe('[3.1] the request', () => {
       email.send({ to: 'zofia.wojcik@mail.example', subject: 'Hi', text: 'Hello' }),
       EmailProviderError,
     );
+  });
+
+  test('[3.1.3] a template goes as Content.Template by name or ARN, its data as JSON; a subject is refused', async () => {
+    const email = await connected();
+    await email.send({ ...TEMPLATED, headers: { 'X-Rental-Id': 'R-1001' } });
+    let body = api.requests().at(-1)?.body as Record<string, unknown>;
+    testMatch.same(body['Content'], {
+      Template: {
+        TemplateName: 'welcome',
+        TemplateData: '{"name":"Zofia","bikes":2}',
+        Headers: [{ Name: 'X-Rental-Id', Value: 'R-1001' }],
+      },
+    });
+    const arn = 'arn:aws:ses:eu-west-1:123456789012:template/welcome';
+    await email.send({ ...TEMPLATED, template: { id: arn } });
+    body = api.requests().at(-1)?.body as Record<string, unknown>;
+    testMatch.same(body['Content'], { Template: { TemplateArn: arn, TemplateData: '{}' } });
+    const before = api.requests().length;
+    const e = await testTool.rejectionOf(email.send({ ...TEMPLATED, subject: 'Welcome' }));
+    assert.ok(e instanceof EmailInvalidError);
+    assert.equal(e.params['field'], 'subject');
+    assert.equal(api.requests().length, before);
   });
 });
 

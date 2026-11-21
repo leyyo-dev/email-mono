@@ -61,6 +61,13 @@ const MESSAGE: EmailMessage = {
   tags: ['rental', 'receipt'],
 };
 
+/** A message with a template of the provider instead of its own content. */
+const TEMPLATED: EmailMessage = {
+  from: 'Velo Rentals <noreply@velo.example>',
+  to: 'zofia.wojcik@mail.example',
+  template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
+};
+
 describe('[3.1] the request', () => {
   test('[3.1.1] posts one message with Basic auth and answers the MessageUUID of To', async () => {
     const before = api.requests().length;
@@ -137,6 +144,29 @@ describe('[3.1] the request', () => {
     await assert.rejects(email.send(message), EmailRejectedError);
     api.next.push({ body: { Messages: [] } });
     await assert.rejects(email.send(message), EmailProviderError);
+  });
+
+  test('[3.1.3] a template goes as a numeric TemplateID with its language and Variables', async () => {
+    const email = await connected();
+    await email.send({
+      ...TEMPLATED,
+      subject: 'Welcome',
+      template: { id: '4815162', data: { name: 'Zofia' } },
+    });
+    const body = api.requests().at(-1)?.body as { Messages: Record<string, unknown>[] };
+    const [message] = body.Messages;
+    testMatch.like(message, {
+      Subject: 'Welcome',
+      TemplateID: 4815162,
+      TemplateLanguage: true,
+      Variables: { name: 'Zofia' },
+    });
+    assert.equal(message?.['TextPart'], undefined);
+    const before = api.requests().length;
+    const e = await testTool.rejectionOf(email.send(TEMPLATED));
+    assert.ok(e instanceof EmailInvalidError);
+    assert.equal(e.params['field'], 'template');
+    assert.equal(api.requests().length, before);
   });
 });
 

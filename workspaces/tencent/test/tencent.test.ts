@@ -65,6 +65,13 @@ const MESSAGE: EmailMessage = {
   tags: ['rental'],
 };
 
+/** A message with a template of the provider instead of its own content. */
+const TEMPLATED: EmailMessage = {
+  from: 'Velo Rentals <noreply@velo.example>',
+  to: 'zofia.wojcik@mail.example',
+  template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
+};
+
 describe('[3.1] the request', () => {
   test('[3.1.1] signs SendEmail with TC3 and sends simple base64 content', async () => {
     const before = api.requests().length;
@@ -151,6 +158,40 @@ describe('[3.1] the request', () => {
       email.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hello' }),
       EmailProviderError,
     );
+  });
+
+  test('[3.1.4] a template goes as Template with a numeric id and its data as JSON, with the subject', async () => {
+    const email = await connected();
+    await email.send({
+      ...TEMPLATED,
+      subject: 'Welcome',
+      template: { id: '100091', data: { name: 'Zofia' } },
+    });
+    const body = api.requests().at(-1)?.body as Record<string, unknown>;
+    testMatch.like(body, {
+      Subject: 'Welcome',
+      Template: { TemplateID: 100091, TemplateData: '{"name":"Zofia"}' },
+    });
+    assert.equal(body['Simple'], undefined);
+    const before = api.requests().length;
+    const cases: [string, EmailMessage][] = [
+      ['subject', { ...TEMPLATED, template: { id: '100091' } }],
+      ['template', { ...TEMPLATED, subject: 'Welcome' }],
+      [
+        'template',
+        {
+          ...TEMPLATED,
+          subject: 'Welcome',
+          template: { id: '100091', data: { note: 'x'.repeat(800) } },
+        },
+      ],
+    ];
+    for (const [field, message] of cases) {
+      const e = await testTool.rejectionOf(email.send(message));
+      assert.ok(e instanceof EmailInvalidError, field);
+      assert.equal(e.params['field'], field);
+    }
+    assert.equal(api.requests().length, before);
   });
 });
 

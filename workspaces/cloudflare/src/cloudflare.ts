@@ -15,6 +15,7 @@ import {
   type EmailSent,
   type EmailSettings,
   type WireAddress,
+  type WireContentEmail,
   type WireEmail,
 } from '@leyyo/email';
 import {
@@ -181,6 +182,7 @@ export class EmailCloudflare extends EmailBase<HttpClient, EmailCloudflareOption
     wire: WireEmail,
     signal: AbortSignal,
   ): Promise<EmailSent> {
+    this.refuseTemplate(wire);
     this._check(wire);
     const { body } = await native.post<SendAnswer | undefined>(this._path, this._bodyOf(wire), {
       signal,
@@ -255,7 +257,7 @@ export class EmailCloudflare extends EmailBase<HttpClient, EmailCloudflareOption
   }
 
   /** The body of `email/sending/send`. */
-  private _bodyOf(wire: WireEmail): Record<string, unknown> {
+  private _bodyOf(wire: WireContentEmail): Record<string, unknown> {
     const list = (addresses: readonly WireAddress[]): { address: string; name?: string }[] =>
       addresses.map((a) => this._addressOf(a));
     return {

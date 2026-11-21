@@ -73,6 +73,9 @@ EmailSendgrid.named('marketing').configure(EMAIL_SENDGRID_CONFIG); // EMAIL_SEND
 - A message without `to` (only `cc` or `bcc`) is refused with `EmailInvalidError` (`field: 'to'`)
   before the call: a personalization needs a `to`.
 - No retries (`docs/design.md`).
+- **Templates**: a dynamic template (`d-...`) goes as `template_id`, its data as
+  `dynamic_template_data` of the personalization, without `content`. A `subject` is sent as the
+  message's subject; a template with its own subject wins over it.
 
 ## Errors
 

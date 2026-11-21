@@ -14,6 +14,7 @@ import {
   type EmailSent,
   type EmailSettings,
   type WireEmail,
+  type WireTemplate,
 } from '@leyyo/email';
 import {
   HttpClient,
@@ -141,6 +142,10 @@ export class EmailAlibaba extends EmailBase<HttpClient, EmailAlibabaOptions> {
     signal: AbortSignal,
   ): Promise<EmailSent> {
     this._check(wire);
+    if (wire.template !== undefined) {
+      // A value DirectMail cannot take as a string is refused before the call.
+      this._templateOf(wire.template);
+    }
     const params = this._signed(this._paramsOf(wire));
     const { body } = await native.post<DirectMailAnswer | undefined>(
       '',
@@ -211,12 +216,31 @@ export class EmailAlibaba extends EmailBase<HttpClient, EmailAlibabaOptions> {
     if ((wire.from.name?.length ?? 0) > MAX_ALIAS) {
       refuse('from');
     }
-    if (wire.subject.length > MAX_SUBJECT) {
+    if ((wire.subject ?? '').length > MAX_SUBJECT) {
       refuse('subject');
     }
     if (tag !== undefined && !TAG.test(tag)) {
       refuse('tags');
     }
+  }
+
+  /**
+   * The `Template` parameter of `SingleSendMail` (sent as JSON): the template's id and its data,
+   * every value a string, as DirectMail takes them.
+   * @throws {EmailInvalidError} for a value that is no string, number or boolean.
+   */
+  private _templateOf(template: WireTemplate): {
+    TemplateId: string;
+    TemplateData: Record<string, string>;
+  } {
+    const data: Record<string, string> = {};
+    for (const [key, value] of Object.entries(template.data)) {
+      if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+        throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'template' });
+      }
+      data[key] = String(value);
+    }
+    return { TemplateId: template.id, TemplateData: data };
   }
 
   /** The parameters of `SingleSendMail` of a message, without the common ones. */
@@ -232,9 +256,12 @@ export class EmailAlibaba extends EmailBase<HttpClient, EmailAlibabaOptions> {
       // Not the reply-to address of the console: the message's own, in ReplyAddress.
       ReplyToAddress: 'false',
       ToAddress: wire.to.map((a) => a.address).join(','),
-      Subject: wire.subject,
+      // Required, and ignored with a template: the template's id stands in for a missing one.
+      Subject: wire.subject ?? wire.template?.id,
       HtmlBody: wire.html,
       TextBody: wire.text,
+      Template:
+        wire.template === undefined ? undefined : JSON.stringify(this._templateOf(wire.template)),
       FromAlias: wire.from.name,
       ReplyAddress: wire.replyTo?.address,
       ReplyAddressAlias: wire.replyTo?.name,

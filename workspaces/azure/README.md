@@ -113,6 +113,8 @@ baggage: only the token. National clouds take both addresses, e.g.
   can be read from Sent Items when `saveToSentItems` is on. Every recipient is `accepted`.
 - No retries (`docs/design.md`); `Retry-After` of a 429 is not kept, as the base has no place for
   it yet.
+- **Templates**: refused (`field: 'template'`) before the call: `sendMail` of Graph has no stored
+  templates.
 
 ## Errors
 

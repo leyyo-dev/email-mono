@@ -118,6 +118,8 @@ Alibaba's [SMTP service endpoints](https://www.alibabacloud.com/help/en/direct-m
 and the SMTP usage pages of Huawei's KooMessage user guide, read 2026-11-21; Huawei's pages could
 not be opened that day, so its host and ports come from the search results that quote them.
 
+- **Templates**: refused (`field: 'template'`) before the call: SMTP has no stored templates.
+
 ## Errors
 
 | nodemailer                                                  | Error                      |

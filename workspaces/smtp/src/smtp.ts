@@ -14,6 +14,7 @@ import {
   type EmailSent,
   type EmailSettings,
   type WireAddress,
+  type WireContentEmail,
   type WireEmail,
 } from '@leyyo/email';
 import nodemailer, {
@@ -138,6 +139,7 @@ export class EmailSmtp extends EmailBase<EmailSmtpTransport, EmailSmtpOptions> {
     wire: WireEmail,
     signal: AbortSignal,
   ): Promise<EmailSent> {
+    this.refuseTemplate(wire);
     signal.throwIfAborted();
     const info = await native.sendMail(this._messageOf(wire));
     return { messageId: info.messageId, accepted: [...info.accepted] };
@@ -204,7 +206,7 @@ export class EmailSmtp extends EmailBase<EmailSmtpTransport, EmailSmtpOptions> {
   }
 
   /** The nodemailer message of a checked message; the envelope is its recipients, bcc included. */
-  private _messageOf(wire: WireEmail): SendMailOptions {
+  private _messageOf(wire: WireContentEmail): SendMailOptions {
     const tags = this._tagsHeader;
     const headers: Record<string, string> = {
       ...(tags === undefined || wire.tags.length === 0 ? {} : { [tags]: wire.tags.join(', ') }),

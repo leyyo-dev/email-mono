@@ -33,6 +33,8 @@ emailSuite(1, async () => {
   await email.connect();
   return {
     email,
+    // Mailjet numbers its templates.
+    templateId: '4815162',
     failNext: (failure) => api.next.push(FAILURES[failure]),
     deliveries: () => api.delivered,
   };

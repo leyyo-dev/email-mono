@@ -15,6 +15,7 @@ import {
   type EmailSent,
   type EmailSettings,
   type WireAddress,
+  type WireContentEmail,
   type WireEmail,
 } from '@leyyo/email';
 import {
@@ -198,6 +199,7 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
     wire: WireEmail,
     signal: AbortSignal,
   ): Promise<EmailSent> {
+    this.refuseTemplate(wire);
     const raw = await this._mimeOf(wire);
     const mailbox = wire.from.address;
     const path = `users/${encodeURIComponent(mailbox).replace('%40', '@')}/messages/send`;
@@ -410,7 +412,7 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
   }
 
   /** The message as MIME, written by nodemailer's `MailComposer`, its `Bcc` header kept. */
-  private _mimeOf(wire: WireEmail): Promise<Buffer> {
+  private _mimeOf(wire: WireContentEmail): Promise<Buffer> {
     const mailbox = (a: WireAddress): string | { name: string; address: string } =>
       a.name === undefined ? a.address : { name: a.name, address: a.address };
     const node = new MailComposer({

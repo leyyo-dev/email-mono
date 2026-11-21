@@ -16,6 +16,7 @@ import {
   type EmailSettings,
   type WireAddress,
   type WireEmail,
+  type WireTemplate,
 } from '@leyyo/email';
 import {
   HttpClient,
@@ -130,7 +131,12 @@ export class EmailPostmark extends EmailBase<HttpClient, EmailPostmarkOptions> {
       // Postmark needs a `To`; a message to cc or bcc only never reaches it.
       throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'to' });
     }
-    const { body } = await native.post<PostmarkAnswer | undefined>('email', this._bodyOf(wire), {
+    if (wire.template !== undefined && wire.subject !== undefined) {
+      // The template renders the subject; withTemplate takes none.
+      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'subject' });
+    }
+    const path = wire.template === undefined ? 'email' : 'email/withTemplate';
+    const { body } = await native.post<PostmarkAnswer | undefined>(path, this._bodyOf(wire), {
       signal,
       retry: false,
     });
@@ -178,9 +184,10 @@ export class EmailPostmark extends EmailBase<HttpClient, EmailPostmarkOptions> {
       ...(wire.cc.length === 0 ? {} : { Cc: this._listOf(wire.cc) }),
       ...(wire.bcc.length === 0 ? {} : { Bcc: this._listOf(wire.bcc) }),
       ...(wire.replyTo === undefined ? {} : { ReplyTo: wire.replyTo.formatted }),
-      Subject: wire.subject,
+      ...(wire.subject === undefined ? {} : { Subject: wire.subject }),
       ...(wire.html === undefined ? {} : { HtmlBody: wire.html }),
       ...(wire.text === undefined ? {} : { TextBody: wire.text }),
+      ...(wire.template === undefined ? {} : this._templateOf(wire.template)),
       ...(headers.length === 0 ? {} : { Headers: headers }),
       ...(wire.attachments.length === 0
         ? {}
@@ -194,6 +201,19 @@ export class EmailPostmark extends EmailBase<HttpClient, EmailPostmarkOptions> {
           }),
       ...(tag === undefined ? {} : { Tag: tag }),
       ...(this._stream === undefined ? {} : { MessageStream: this._stream }),
+    };
+  }
+
+  /**
+   * A template of `withTemplate`: an id of digits is its `TemplateId`, any other its
+   * `TemplateAlias`; the data is the `TemplateModel`.
+   */
+  private _templateOf(template: WireTemplate): Record<string, unknown> {
+    return {
+      ...(/^\d+$/.test(template.id)
+        ? { TemplateId: Number(template.id) }
+        : { TemplateAlias: template.id }),
+      TemplateModel: template.data,
     };
   }
 

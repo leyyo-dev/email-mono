@@ -27,6 +27,8 @@ emailSuite(1, async () => {
   await email.connect();
   return {
     email,
+    // No stored templates over its API.
+    refuses: ['template'],
     failNext: (failure) => {
       if (failure === 'timeout') {
         server.isHanging = true;

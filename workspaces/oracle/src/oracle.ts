@@ -13,6 +13,7 @@ import {
   type EmailSent,
   type EmailSettings,
   type WireAddress,
+  type WireContentEmail,
   type WireEmail,
 } from '@leyyo/email';
 import MailComposer from 'nodemailer/lib/mail-composer';
@@ -118,6 +119,7 @@ export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
     wire: WireEmail,
     signal: AbortSignal,
   ): Promise<EmailSent> {
+    this.refuseTemplate(wire);
     // The SDK signs only a string or a stream body; nodemailer's MIME is 7-bit ASCII.
     const raw = (await this._mimeOf(wire)).toString('utf8');
     const request: requests.SubmitRawEmailRequest = {
@@ -177,7 +179,7 @@ export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
   }
 
   /** The message as MIME, written by nodemailer's `MailComposer`; `Bcc` only in the envelope. */
-  private _mimeOf(wire: WireEmail): Promise<Buffer> {
+  private _mimeOf(wire: WireContentEmail): Promise<Buffer> {
     const mailbox = (a: WireAddress): string | { name: string; address: string } =>
       a.name === undefined ? a.address : { name: a.name, address: a.address };
     return new MailComposer({

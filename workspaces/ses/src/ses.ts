@@ -3,6 +3,7 @@ import {
   EMAIL_CALL_TIMEOUT_MS,
   EmailAuthenticationError,
   EmailBase,
+  EmailInvalidError,
   EmailProviderError,
   EmailQuotaError,
   EmailRejectedError,
@@ -19,6 +20,7 @@ import {
 import {
   SendEmailCommand,
   SESv2Client,
+  type EmailContent,
   type SendEmailCommandInput,
   type SESv2ClientConfig,
 } from '@aws-sdk/client-sesv2';
@@ -78,6 +80,9 @@ const NAMES: Readonly<Record<string, EmailErrorClass>> = {
 
 /** Whether a name is plain ASCII, so a header carries it as it is. */
 const PRINTABLE_ASCII = /^[\x20-\x7e]*$/;
+
+/** The longest `TemplateData` SES takes, in characters. */
+const MAX_TEMPLATE_DATA = 262_144;
 
 /**
  * Amazon SES over `SendEmail` of its API v2, through the AWS SDK (`@aws-sdk/client-sesv2`): the
@@ -185,9 +190,8 @@ export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOp
     return typeof status === 'number' ? this.classOfStatus(status) : undefined;
   }
 
-  /** The input of `SendEmail`: a simple message, its files as attachments. */
+  /** The input of `SendEmail`: a simple message or a stored template, its files as attachments. */
   private _inputOf(wire: WireEmail): SendEmailCommandInput {
-    const headers = Object.entries(wire.headers).map(([Name, Value]) => ({ Name, Value }));
     const tags = wire.tags.map((t) => this._tagOf(t));
     return {
       FromEmailAddress: this._mailboxOf(wire.from),
@@ -197,32 +201,66 @@ export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOp
         ...(wire.bcc.length === 0 ? {} : { BccAddresses: wire.bcc.map((a) => this._mailboxOf(a)) }),
       },
       ...(wire.replyTo === undefined ? {} : { ReplyToAddresses: [this._mailboxOf(wire.replyTo)] }),
-      Content: {
+      Content: this._contentOf(wire),
+      ...(tags.length === 0 ? {} : { EmailTags: tags }),
+      ...(this._configurationSet === undefined
+        ? {}
+        : { ConfigurationSetName: this._configurationSet }),
+    };
+  }
+
+  /**
+   * The content of a message: `Simple` with its own subject and bodies, or `Template` with the
+   * name (or the ARN) of a template stored in SES and its data as JSON; the subject is the
+   * template's (SES takes none next to it).
+   * @throws {EmailInvalidError} for a subject next to a template, or data longer than SES takes.
+   */
+  private _contentOf(wire: WireEmail): EmailContent {
+    const headers = Object.entries(wire.headers).map(([Name, Value]) => ({ Name, Value }));
+    const extras = {
+      ...(headers.length === 0 ? {} : { Headers: headers }),
+      ...(wire.attachments.length === 0
+        ? {}
+        : {
+            Attachments: wire.attachments.map((a) => ({
+              FileName: a.filename,
+              RawContent: a.content,
+              ...(a.contentType === undefined ? {} : { ContentType: a.contentType }),
+              ...(a.contentId === undefined
+                ? {}
+                : { ContentDisposition: 'INLINE' as const, ContentId: a.contentId }),
+            })),
+          }),
+    };
+    if (wire.template === undefined) {
+      return {
         Simple: {
           Subject: { Data: wire.subject, Charset: 'UTF-8' },
           Body: {
             ...(wire.text === undefined ? {} : { Text: { Data: wire.text, Charset: 'UTF-8' } }),
             ...(wire.html === undefined ? {} : { Html: { Data: wire.html, Charset: 'UTF-8' } }),
           },
-          ...(headers.length === 0 ? {} : { Headers: headers }),
-          ...(wire.attachments.length === 0
-            ? {}
-            : {
-                Attachments: wire.attachments.map((a) => ({
-                  FileName: a.filename,
-                  RawContent: a.content,
-                  ...(a.contentType === undefined ? {} : { ContentType: a.contentType }),
-                  ...(a.contentId === undefined
-                    ? {}
-                    : { ContentDisposition: 'INLINE' as const, ContentId: a.contentId }),
-                })),
-              }),
+          ...extras,
         },
+      };
+    }
+    const refuse = (field: string): never => {
+      throw new EmailInvalidError({ connection: this.name, op: 'send', field });
+    };
+    if (wire.subject !== undefined) {
+      refuse('subject');
+    }
+    const { id, data } = wire.template;
+    const json = JSON.stringify(data);
+    if (json.length > MAX_TEMPLATE_DATA) {
+      refuse('template');
+    }
+    return {
+      Template: {
+        ...(id.startsWith('arn:') ? { TemplateArn: id } : { TemplateName: id }),
+        TemplateData: json,
+        ...extras,
       },
-      ...(tags.length === 0 ? {} : { EmailTags: tags }),
-      ...(this._configurationSet === undefined
-        ? {}
-        : { ConfigurationSetName: this._configurationSet }),
     };
   }
 

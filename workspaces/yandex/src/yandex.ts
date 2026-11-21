@@ -99,6 +99,7 @@ export class EmailYandex extends EmailSes {
     wire: WireEmail,
     signal: AbortSignal,
   ): Promise<EmailSent> {
+    this.refuseTemplate(wire);
     this._check(wire);
     return super.deliver(native, { ...wire, tags: [] }, signal);
   }

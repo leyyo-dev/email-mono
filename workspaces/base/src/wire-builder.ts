@@ -3,9 +3,11 @@ import type {
   EmailAttachment,
   EmailMessage,
   EmailRecipient,
+  EmailTemplate,
   WireAddress,
   WireAttachment,
   WireEmail,
+  WireTemplate,
 } from './message.ts';
 
 /** A mailbox with a name: `Ada <ada@mail.example>`, `"Lovelace, Ada" <ada@mail.example>`. */
@@ -53,7 +55,8 @@ type WireField =
   | 'body'
   | 'attachments'
   | 'headers'
-  | 'tags';
+  | 'tags'
+  | 'template';
 
 const encoder = new TextEncoder();
 
@@ -98,20 +101,33 @@ class WireBuilder {
     if (to.length + cc.length + bcc.length === 0) {
       return fail('to');
     }
-    const { subject, text, html } = this._content(message, fail);
-    return {
+    const head = {
       from: sender,
       to,
       cc,
       bcc,
       ...(replyTo === undefined ? {} : { replyTo }),
       recipients: [...new Set([...to, ...cc, ...bcc].map((a) => a.address))],
-      subject,
-      ...(text === undefined ? {} : { text }),
-      ...(html === undefined ? {} : { html }),
       attachments: (message.attachments ?? []).map((a) => this._attachment(a, fail)),
       headers: this._headers(message.headers ?? {}, fail),
       tags: this._tags(message.tags ?? [], fail),
+    };
+    if (message.template !== undefined) {
+      const template = this._template(message.template, fail);
+      // A message carries a template or its own content, never both.
+      if (this._body(message.text) !== undefined || this._body(message.html) !== undefined) {
+        return fail('body');
+      }
+      const subject =
+        message.subject === undefined ? undefined : this._subject(message.subject, fail);
+      return { ...head, ...(subject === undefined ? {} : { subject }), template };
+    }
+    const { subject, text, html } = this._content(message, fail);
+    return {
+      ...head,
+      subject,
+      ...(text === undefined ? {} : { text }),
+      ...(html === undefined ? {} : { html }),
     };
   }
 
@@ -129,16 +145,37 @@ class WireBuilder {
     message: EmailMessage,
     fail: (field: WireField) => never,
   ): { subject: string; text: string | undefined; html: string | undefined } {
-    const subject = message.subject.trim();
-    if (subject === '' || LINE_BREAK.test(subject)) {
-      return fail('subject');
-    }
+    const subject = this._subject(message.subject ?? '', fail);
     const text = this._body(message.text);
     const html = this._body(message.html);
     if (text === undefined && html === undefined) {
       return fail('body');
     }
     return { subject, text, html };
+  }
+
+  /** A subject of one line, without surrounding spaces. */
+  private _subject(given: string, fail: (field: WireField) => never): string {
+    const subject = given.trim();
+    if (subject === '' || LINE_BREAK.test(subject)) {
+      return fail('subject');
+    }
+    return subject;
+  }
+
+  /** A template: an id of one line and its variables as a plain object (empty without them). */
+  private _template(given: EmailTemplate, fail: (field: WireField) => never): WireTemplate {
+    const id = given.id.trim();
+    const { data } = given;
+    if (id === '' || LINE_BREAK.test(id) || (data !== undefined && !this._isObject(data))) {
+      return fail('template');
+    }
+    return { id, data: { ...data } };
+  }
+
+  /** Whether a value is an object of keys, not an array or a primitive (JavaScript callers). */
+  private _isObject(value: unknown): boolean {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
   }
 
   /** The mailbox of a string: `Name <address>`, `"Name" <address>`, or the address alone. */

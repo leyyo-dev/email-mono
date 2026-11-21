@@ -142,7 +142,16 @@ export class EmailMailgun extends EmailBase<HttpClient, EmailMailgunOptions> {
         form.append(field, a.formatted);
       }
     }
-    form.append('subject', wire.subject);
+    if (wire.subject !== undefined) {
+      // With a template, the template's subject when missing.
+      form.append('subject', wire.subject);
+    }
+    if (wire.template !== undefined) {
+      form.append('template', wire.template.id);
+      if (Object.keys(wire.template.data).length > 0) {
+        form.append('t:variables', JSON.stringify(wire.template.data));
+      }
+    }
     if (wire.text !== undefined) {
       form.append('text', wire.text);
     }

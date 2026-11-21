@@ -58,7 +58,7 @@ class RentalMailer {
 
 ## Messages
 
-`EmailMessage` has `from`, `to`, `cc`, `bcc`, `replyTo`, `subject`, `text`, `html`,
+`EmailMessage` has `from`, `to`, `cc`, `bcc`, `replyTo`, `subject`, `text`, `html`, `template`,
 `attachments`, `headers` and `tags`. A recipient is a string (`ada@mail.example`,
 `Ada Lovelace <ada@mail.example>`, `"Lovelace, Ada" <ada@mail.example>`) or an
 `EmailAddress` (`{ address, name }`); `to`, `cc` and `bcc` take one or a list. An attachment's
@@ -67,14 +67,33 @@ class RentalMailer {
 
 `send` checks the message before anything is sent and fails with `EmailInvalidError` (400),
 `field` naming the part: at least one recipient in `to`, `cc` or `bcc`, a subject of one line,
-a text or an HTML body, addresses that are addresses, names, headers and file names without a
+a text or an HTML body (or a template, below), addresses that are addresses, names, headers and file names without a
 line break, no header the message's own fields set (`From`, `To`, `Subject`, ...). `from` falls
 back to the connection's own `from` (its options, `EMAIL_{DRIVER}_FROM`); a `from` of the options
 that is no mailbox stops the connect (`leyyo.email.wrong-from`).
 
+A message carries its own content or a **template** stored at the provider:
+`template: { id, data }` (`EmailTemplate`: the provider's id or name of the template, as a string,
+and its variables). With a template, `text` and `html` are refused (`field: 'body'`) and `subject`
+is optional (the template's own when missing); an empty id or `data` that is no object is refused
+(`field: 'template'`). A driver whose provider has no stored templates refuses a template message
+(`field: 'template'`), one whose provider takes the subject only from the template refuses a
+`subject` next to it, and one whose provider numbers its templates refuses an id that is not a
+number; each before the call (the README of each driver says which). `data` may hold personal
+data: the package never logs it.
+
+```ts
+await email.send({
+  to: 'zofia.wojcik@mail.example',
+  template: { id: 'rental-ready', data: { name: 'Zofia', rental: 'R-1001' } },
+});
+```
+
 The driver gets a `WireEmail`: the sender resolved, every recipient a `WireAddress` (the address
 with its domain in lower case, the name, and `formatted`, `"Name" <address>`), `recipients` (every
-address of `to`, `cc` and `bcc`, once), every list present, text attachments turned into bytes.
+address of `to`, `cc` and `bcc`, once), every list present, text attachments turned into bytes;
+a `WireContentEmail` (`subject`, `text`, `html`) or a `WireTemplateEmail` (`template`, its `data`
+always present, the `subject` when given), told apart by `template === undefined`.
 `send` answers `EmailSent`: the provider's `messageId` and the `accepted` addresses.
 
 ## Options and limits
@@ -103,7 +122,10 @@ codes of a server that cannot be reached) and `classOfStatus(status)` (the class
 rejected, anything else provider), so an HTTP driver maps its provider's own error names first
 and the status after. `mapError` gives the driver every error but the package's own classes and a
 `DeveloperError`, the errors of `HttpClient` of `@leyyo/http` too; an error of the platform the
-driver does not map comes out as it is.
+driver does not map comes out as it is. A driver whose provider has no stored templates calls
+`refuseTemplate(wire)` first in `deliver` (after it, `wire` has its own content); one whose
+provider numbers its templates takes the id through `numericTemplateId(template)`; both refuse
+with `EmailInvalidError` (`field: 'template'`).
 
 ## Hooks
 
@@ -154,4 +176,7 @@ email.clear();
 It has no config: `.configure(...)` takes options only. `failOpen(error)` makes it fail to open
 until it is given `undefined`. A driver runs `emailSuite(file, async () => ({ email, ... }))` with
 its own connection; `recipients`, `failNext` (to fake the library's failures) and `deliveries`
-are optional.
+are optional. `refuses` lists the fields its provider cannot take (`'template'` among them), which
+the suite checks are refused before the call; `templateId` is the id its template message uses
+(`welcome` by default, a number for a provider that numbers its templates) and `templateSubject`
+gives that message a subject, for a provider that needs one next to a template.

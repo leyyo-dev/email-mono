@@ -14,6 +14,7 @@ import {
   type EmailSent,
   type EmailSettings,
   type WireAddress,
+  type WireContentEmail,
   type WireEmail,
 } from '@leyyo/email';
 import { OidcAnswerError, oidcClientCredentials, OidcTokenRefusedError } from '@leyyo/http';
@@ -163,6 +164,7 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
     wire: WireEmail,
     signal: AbortSignal,
   ): Promise<EmailSent> {
+    this.refuseTemplate(wire);
     this._check(wire);
     const request = createPipelineRequest({
       url: `${native.endpoint}/emails:send?api-version=${encodeURIComponent(this._apiVersion)}`,
@@ -372,7 +374,7 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
   }
 
   /** The `EmailMessage` of ACS of a message. */
-  private _bodyOf(wire: WireEmail): Record<string, unknown> {
+  private _bodyOf(wire: WireContentEmail): Record<string, unknown> {
     const list = (addresses: readonly WireAddress[]): AcsAddress[] =>
       addresses.map((a) => this._addressOf(a));
     return {

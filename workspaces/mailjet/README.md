@@ -78,6 +78,9 @@ and no baggage: only the keys, as Basic authentication.
 - A message without `to` (only `cc` or `bcc`) is refused with `EmailInvalidError` (`field: 'to'`)
   before the call: Mailjet needs a `To`.
 - No retries (`docs/design.md`).
+- **Templates**: `TemplateID` (a number: another id is refused, `field: 'template'`, before the
+  call), `TemplateLanguage: true` and the data as `Variables`; a `subject` is sent as `Subject` next
+  to it.
 
 ## Errors
 

@@ -69,6 +69,9 @@ EmailResend.configure(EMAIL_RESEND_CONFIG); // `main`, EMAIL_RESEND_*
 - A message without `to` (only `cc` or `bcc`) is refused with `EmailInvalidError` (`field: 'to'`)
   before the call: Resend needs a `to`.
 - No retries (`docs/design.md`); Resend's `Idempotency-Key` is not sent yet.
+- **Templates**: `template: { id, data }` goes as `template: { id, variables }` (a published
+  template of Resend, by its id or alias; `variables` left out without data). A `subject` overrides
+  the template's; Resend takes no `html` or `text` next to it (the base refuses them).
 
 ## Errors
 

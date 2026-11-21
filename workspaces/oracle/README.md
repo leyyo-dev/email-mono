@@ -87,6 +87,8 @@ instance or resource principal; it takes the API signing key from its options.
 - **Answer**: the `envelopeId` of the submission is the `messageId`; every recipient is `accepted`
   but the `suppressedRecipients` (OCI's suppression list).
 - No retries (`docs/design.md`).
+- **Templates**: refused (`field: 'template'`) before the call: `SubmitRawEmail` sends a finished
+  MIME message, and OCI has no stored templates.
 
 ## Errors
 

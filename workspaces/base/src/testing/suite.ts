@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, test } from 'vitest';
+import { afterAll, beforeAll, describe, test, type TestContext } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
@@ -20,9 +20,9 @@ export type EmailSuiteFailure =
 
 /**
  * A field of the suite's full message that a driver may refuse because its provider cannot take
- * it (DirectMail has no `cc` and no attachments over its API).
+ * it (DirectMail has no `cc` and no attachments over its API; SMTP has no stored templates).
  */
-export type EmailSuiteRefusal = 'cc' | 'bcc' | 'reply-to' | 'attachments' | 'headers';
+export type EmailSuiteRefusal = 'cc' | 'bcc' | 'reply-to' | 'attachments' | 'headers' | 'template';
 
 /** A connected e-mail connection for the suite, with what the suite may do with it. */
 export interface EmailSuiteTarget {
@@ -51,6 +51,17 @@ export interface EmailSuiteTarget {
    * that each one is refused with its `field`. None when missing.
    */
   readonly refuses?: readonly EmailSuiteRefusal[];
+  /**
+   * The id of the template the suite sends with, for a driver that takes templates: a template of
+   * the test account, or any id the fake accepts. `welcome` when missing; a driver whose provider
+   * numbers its templates gives a number.
+   */
+  readonly templateId?: string;
+  /**
+   * Whether the suite's template message carries a subject, for a provider that needs one next to
+   * a template (Tencent). Without one when missing.
+   */
+  readonly templateSubject?: boolean;
   /** Removes what the suite left behind, after the connection was closed. */
   readonly dispose?: () => Promise<void>;
 }
@@ -111,6 +122,20 @@ export function emailSuite(file: number, create: EmailSuiteFactory): void {
     };
   };
 
+  /** A message of the suite with a template instead of its own content. */
+  const templated = (): EmailMessage => {
+    const { to, cc, bcc, from } = message();
+    const { templateId = 'welcome', templateSubject = false } = opened();
+    return {
+      ...(from === undefined ? {} : { from }),
+      to,
+      ...(cc === undefined ? {} : { cc }),
+      ...(bcc === undefined ? {} : { bcc }),
+      ...(templateSubject ? { subject: 'Your rental is ready' } : {}),
+      template: { id: templateId, data: { name: 'Zofia', rental: 'R-1001', bikes: 2 } },
+    };
+  };
+
   /** Every field of the full message, the refused ones included. */
   const full = (): Partial<EmailMessage> => {
     const [, cc, bcc] = opened().recipients ?? RECIPIENTS;
@@ -136,6 +161,34 @@ export function emailSuite(file: number, create: EmailSuiteFactory): void {
   /** The key of a refused field in a message. */
   const keyOf = (field: EmailSuiteRefusal): keyof EmailMessage =>
     field === 'reply-to' ? 'replyTo' : field;
+
+  /** [n.1.4]: a message with a template of the provider is sent, unless the driver refuses it. */
+  const sendsTemplate = async (context: TestContext): Promise<void> => {
+    if (refused().includes('template')) {
+      context.skip();
+      return;
+    }
+    const sent = await opened().email.send(templated());
+    assert.equal(typeof sent.messageId, 'string');
+    assert.notEqual(sent.messageId, '');
+  };
+
+  /** [n.1.5]: a template with a body, or a template without an id, never reaches the driver. */
+  const refusesTemplateWithBody = async (): Promise<void> => {
+    const { email, deliveries } = opened();
+    const before = deliveries?.();
+    const cases: readonly (readonly [string, EmailMessage])[] = [
+      ['body', { ...templated(), text: 'Your bike waits at the branch.' }],
+      ['body', { ...templated(), html: '<p>Hello</p>' }],
+      ['template', { ...templated(), template: { id: ' ' } }],
+    ];
+    for (const [field, invalid] of cases) {
+      const e = await testTool.rejectionOf(email.send(invalid));
+      assert.ok(e instanceof EmailInvalidError, `${field}: ${String(e)}`);
+      assert.equal(e.params['field'], field);
+    }
+    assert.equal(deliveries?.(), before);
+  };
 
   beforeAll(async () => {
     target = await create();
@@ -190,12 +243,17 @@ export function emailSuite(file: number, create: EmailSuiteFactory): void {
       const fields = full();
       for (const field of refused()) {
         const key = keyOf(field);
-        const e = await testTool.rejectionOf(email.send(message({ [key]: fields[key] })));
+        const refusedMessage = field === 'template' ? templated() : message({ [key]: fields[key] });
+        const e = await testTool.rejectionOf(email.send(refusedMessage));
         assert.ok(e instanceof EmailInvalidError, `${field}: ${String(e)}`);
         assert.equal(e.params['field'], field);
       }
       assert.equal(deliveries?.(), before);
     });
+
+    test(`[${n}.1.4] sends a message with a template of the provider`, sendsTemplate);
+
+    test(`[${n}.1.5] refuses a template with a body before the driver`, refusesTemplateWithBody);
   });
 
   describe(`[${n}.2] invalid messages`, () => {

@@ -99,6 +99,13 @@ const MESSAGE: EmailMessage = {
   tags: ['rental', 'receipt'],
 };
 
+/** A message with a template of the provider instead of its own content. */
+const TEMPLATED: EmailMessage = {
+  from: 'Velo Rentals <noreply@velo.example>',
+  to: 'zofia.wojcik@mail.example',
+  template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
+};
+
 describe('[3.1] the request', () => {
   test('[3.1.1] posts a multipart form to the domain with Basic auth and strips the id', async () => {
     const before = api.requests().length;
@@ -162,6 +169,19 @@ describe('[3.1] the request', () => {
       email.send({ to: 'zofia.wojcik@mail.example', subject: 'Hi', text: 'Hello' }),
       EmailProviderError,
     );
+  });
+
+  test('[3.1.3] a template goes as template and t:variables; the subject overrides its own', async () => {
+    const email = await connected();
+    await email.send({ ...TEMPLATED, subject: 'Welcome' });
+    const parts = partsOf(api.requests().at(-1));
+    assert.equal(valuesOf(parts, 'template')[0], 'welcome');
+    testMatch.same(valuesOf(parts, 't:variables'), ['{"name":"Zofia","bikes":2}']);
+    testMatch.same(valuesOf(parts, 'subject'), ['Welcome']);
+    testMatch.same([...valuesOf(parts, 'text'), ...valuesOf(parts, 'html')], []);
+    await email.send({ ...TEMPLATED, template: { id: 'welcome' } });
+    const bare = partsOf(api.requests().at(-1));
+    testMatch.same([...valuesOf(bare, 'subject'), ...valuesOf(bare, 't:variables')], []);
   });
 });
 

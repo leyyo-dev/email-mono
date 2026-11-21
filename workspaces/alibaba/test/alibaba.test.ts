@@ -61,6 +61,13 @@ const MESSAGE: EmailMessage = {
   tags: ['rental', 'receipt'],
 };
 
+/** A message with a template of the provider instead of its own content. */
+const TEMPLATED: EmailMessage = {
+  from: 'Velo Rentals <noreply@velo.example>',
+  to: 'zofia.wojcik@mail.example',
+  template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
+};
+
 describe('[3.1] the request', () => {
   test('[3.1.1] a signed SingleSendMail in a form body; EnvId is the id', async () => {
     const before = api.requests().length;
@@ -183,6 +190,29 @@ describe('[3.1] the request', () => {
       email.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hello' }),
       EmailProviderError,
     );
+  });
+
+  test('[3.1.5] a template goes as the Template JSON, its values strings; the subject stands in', async () => {
+    const email = await connected();
+    await email.send(TEMPLATED);
+    const request = api.requests().at(-1);
+    assert.ok(request !== undefined && isSigned(request), 'the signature is right');
+    const params = paramsOf(request);
+    assert.equal(
+      params['Template'],
+      '{"TemplateId":"welcome","TemplateData":{"name":"Zofia","bikes":"2"}}',
+    );
+    // Required by DirectMail and ignored with a template.
+    assert.equal(params['Subject'], 'welcome');
+    assert.equal(params['HtmlBody'], undefined);
+    assert.equal(params['TextBody'], undefined);
+    const before = api.requests().length;
+    const e = await testTool.rejectionOf(
+      email.send({ ...TEMPLATED, template: { id: 'welcome', data: { rental: { id: 'R-1001' } } } }),
+    );
+    assert.ok(e instanceof EmailInvalidError);
+    assert.equal(e.params['field'], 'template');
+    assert.equal(api.requests().length, before);
   });
 });
 

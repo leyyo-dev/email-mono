@@ -73,6 +73,10 @@ EmailBrevo.configure(EMAIL_BREVO_CONFIG); // `main`, EMAIL_BREVO_*
 - A message without `to` (only `cc` or `bcc`) is refused with `EmailInvalidError` (`field: 'to'`)
   before the call: Brevo needs a `to`.
 - No retries (`docs/design.md`).
+- **Templates**: `templateId` (Brevo numbers its templates: an id that is not a number is refused,
+  `field: 'template'`, before the call) and the data as `params`; a `subject` overrides the
+  template's. Files go with a template of the new template language only (Brevo ignores them with
+  the old one).
 
 ## Errors
 
