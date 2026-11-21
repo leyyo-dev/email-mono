@@ -1,0 +1,75 @@
+# Contributing
+
+A Leyyo monorepo (the leyyo `mon` rules). Its packages live in `workspaces/<folder>` and share one
+version; the root `workspaces` field lists them in build order. The developer tools (bump, commit,
+publish, banner, generate) come from the global leyyo CLI (`npm i -g @leyyo/cli-runner`); nothing
+a CI runs needs it.
+
+## Dependencies
+
+- `@leyyo/core` comes from the registry; it is a peer dependency of every package, and a dev
+  dependency for its own tests.
+- Inside this repository packages resolve to their source through the `@leyyo/email-mono`
+  condition (tsconfig `customConditions`, Vitest `resolve.conditions`), in builds to `dist/`.
+  Every Leyyo monorepo has its own condition, so packages of another one resolve to their `dist/`.
+
+## Code
+
+English, JSDoc on every export, `.ts` extensions in relative imports, `import type`, full
+strictness, no `any`, standard TC39 decorators, `@leyyo/core` imported first. FQNs come from each
+package's `src/namespace.ts` (`FQN.of('X')`, prefix `leyyo.email`), made with `leyyo g fqn leyyo.email -w base`.
+
+- E-mail senders are data sources (the leyyo `dsr` rule, `prv.6.1`): a driver `Email{Driver}`
+  extends `EmailBase`, its setup `EmailSetup` (`.configure(...)`, `.native(...)`, `.optional()`,
+  `.hook(...)`, `.attach()`); its config `Email{Driver}Config` (`EMAIL_{DRIVER}_*`, with `FROM`
+  for the default sender) is on demand. A driver reads its options when it opens, never in its
+  constructor.
+- The base checks and normalizes every message (`WireEmail`) before a driver sees it; a driver
+  never checks a message again and never sends one the base did not build. It implements `open`,
+  `disconnect`, `deliver(native, wire, signal)`, `errorClassOf` and, when the provider has a free
+  call, `pingServer`; it passes the `signal` of `callTimeoutMs` on to its client.
+- HTTP providers are called through `HttpClient` of `@leyyo/http` (`shouldSendCorrelationId`,
+  `shouldPropagate` and `shouldSendToken` off but for the provider's own key), never through the
+  provider's SDK; `classOfStatus(status)` of the base maps the statuses after the provider's own
+  error names. SMTP is nodemailer, installed and re-exported by its driver only.
+- A driver maps every error of its library in `errorClassOf`, also an error of the platform
+  (`HttpClientTimeoutError`, `HttpClientNetworkError`, an `HttpError` of a status): `mapError`
+  hands everything but the package's own classes and a `DeveloperError` to it. What its provider
+  cannot take that the base allows (a message without `to` for the HTTP APIs) it refuses with
+  `EmailInvalidError` before the call. It never sends a message again on its own (`maxRequeues: 0`
+  of nodemailer's pool).
+- Error classes: one per kind (`err`), each in its own file, with its `en` text in
+  `src/assets/i18n/en.json`; a test checks them. Only `EmailUnavailableError` marks an optional
+  connection down; `EmailInvalidError` never reaches the provider and never changes the state.
+- Every package registers itself with `packageGuard` in `src/guard.ts`, the first import of its
+  `index.ts`.
+
+## Tests
+
+- Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids
+  (`[1.1.2] ...`).
+- `describe`/`test` are imported from `vitest` (never `it`); assertions use `node:assert`
+  (`import { strict as assert } from 'node:assert'`), and `testMatch` of `@leyyo/core/testing`
+  where it has no form. Never Vitest's `expect`.
+- Test runs are quiet: test workers write nothing to stdout (`vitest.setup.ts`).
+- The shared helpers come from `@leyyo/core/testing` (`testTool`, `testMatch`) and `@leyyo/test`
+  (`guardSuite` for `guard.test.ts`, `dataSourceContractSuite` for the contract of the area in
+  `workspaces/base/test/contract.test.ts`, run through `EmailMemory`); the example people and
+  addresses come from `@leyyo/test-velo` (`veloPeople`, `.example` domains only).
+- The base ships `EmailMemory` (`prv.6.8`, `prv.6.11`) and `emailSuite` under its `/testing`
+  export. Every driver runs `emailSuite` against its own connection: a fake of its library or an
+  in-process server for the tests without an account, the real provider when its keys
+  (`EMAIL_{DRIVER}_*`, `dsr.7.1`) are set, skipped otherwise. A driver whose provider has a
+  sandbox mode (a test key, a sandbox domain) uses it there.
+- SMTP drivers test against an in-process `smtp-server` on a free local port; HTTP drivers against
+  a fake of the provider's API on a local HTTP server (`vitestKit.useHttpServer` of `@leyyo/test`)
+  through `@leyyo/http-fetch` (`test/fake-api.ts`). No test reaches the network.
+
+## Before committing
+
+`npm run check` must pass. Packages version on their own: every commit raises the version of
+each package it changes and leaves the others as they are. Stage the files (`git add`), then
+`leyyo commit "<message>"` raises the build number of the changed packages when needed
+(`leyyo bump minor -w <workspace>` and the like for a bigger step). The pre-commit hook
+(`leyyo guard`) refuses a commit that leaves a changed package at its version in `HEAD` or moves
+the version of a package that did not change.

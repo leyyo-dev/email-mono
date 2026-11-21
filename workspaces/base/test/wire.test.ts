@@ -1,0 +1,183 @@
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch, testTool } from '@leyyo/core/testing';
+import { EmailInvalidError, emails, type EmailMessage } from '@leyyo/email';
+import { EmailMemory } from '@leyyo/email/testing';
+import { veloPeople } from '@leyyo/test-velo';
+
+afterEach(() => {
+  emails.$testReset();
+});
+
+/** A person of Velo by id. */
+function person(id: string): { address: string; name: string } {
+  const found = veloPeople.find((p) => p.id === id);
+  assert.ok(found !== undefined, id);
+  return { address: found.email, name: `${found.givenName} ${found.familyName ?? ''}`.trim() };
+}
+
+/** An open memory connection whose default sender is the Velo noreply address. */
+async function memory(name = 'main'): Promise<EmailMemory> {
+  const email = EmailMemory.create(name)
+    .configure({ from: 'Velo <noreply@velo.example>' })
+    .attach();
+  await email.connect();
+  return email;
+}
+
+describe('[4.1] the message drivers get', () => {
+  test('[4.1.1] every recipient becomes a checked mailbox, its domain in lower case', async () => {
+    const email = await memory();
+    const defne = person('defne-yildirim');
+    await email.send({
+      to: [defne, 'Zofia.Wojcik@MAIL.Example'],
+      cc: '"Østergaard, Lars" <lars.ostergaard@velo.example>',
+      bcc: 'audit@velo.example',
+      subject: '  Your rental is ready  ',
+      text: 'Your bike waits at the branch.',
+    });
+    const sent = email.last;
+    assert.ok(sent !== undefined);
+    testMatch.same(sent.from, {
+      address: 'noreply@velo.example',
+      name: 'Velo',
+      formatted: '"Velo" <noreply@velo.example>',
+    });
+    testMatch.same(sent.to, [
+      {
+        address: defne.address,
+        name: defne.name,
+        formatted: `"${defne.name}" <${defne.address}>`,
+      },
+      // The local part keeps its case; only the domain is lower case.
+      {
+        address: 'Zofia.Wojcik@mail.example',
+        formatted: 'Zofia.Wojcik@mail.example',
+      },
+    ]);
+    testMatch.same(sent.cc, [
+      {
+        address: 'lars.ostergaard@velo.example',
+        name: 'Østergaard, Lars',
+        formatted: '"Østergaard, Lars" <lars.ostergaard@velo.example>',
+      },
+    ]);
+    testMatch.same(
+      sent.bcc.map((a) => a.address),
+      ['audit@velo.example'],
+    );
+    testMatch.same(sent.recipients, [
+      defne.address,
+      'Zofia.Wojcik@mail.example',
+      'lars.ostergaard@velo.example',
+      'audit@velo.example',
+    ]);
+    assert.equal(sent.subject, 'Your rental is ready');
+    testMatch.same(sent.attachments, []);
+    testMatch.same(sent.headers, {});
+    testMatch.same(sent.tags, []);
+  });
+
+  test('[4.1.2] a quote or a backslash in a name is escaped in the formatted mailbox', async () => {
+    const email = await memory();
+    await email.send({
+      to: { address: 'ada@mail.example', name: 'Ada "The Countess" \\ Lovelace' },
+      subject: 'Hi',
+      text: 'Hi',
+    });
+    assert.equal(
+      email.last?.to[0]?.formatted,
+      '"Ada \\"The Countess\\" \\\\ Lovelace" <ada@mail.example>',
+    );
+  });
+
+  test('[4.1.3] the message sender wins over the connection, and replyTo is kept', async () => {
+    const email = await memory();
+    const lars = person('lars-ostergaard');
+    await email.send({
+      from: lars,
+      replyTo: 'support@velo.example',
+      to: 'zofia.wojcik@mail.example',
+      subject: 'Your repair',
+      html: '<p>Done</p>',
+    });
+    const sent = email.last;
+    assert.ok(sent !== undefined);
+    assert.equal(sent.from.address, lars.address);
+    assert.equal(sent.replyTo?.address, 'support@velo.example');
+    assert.equal(sent.html, '<p>Done</p>');
+    assert.equal(sent.text, undefined);
+  });
+
+  test('[4.1.4] text content of an attachment becomes UTF-8 bytes; a recipient twice is one', async () => {
+    const email = await memory();
+    await email.send({
+      to: 'ada@mail.example',
+      cc: 'ada@MAIL.example',
+      subject: 'Invoice',
+      text: 'Attached',
+      attachments: [{ filename: 'note.txt', content: 'çay', contentType: 'text/plain' }],
+      headers: { 'List-Unsubscribe': '<mailto:unsubscribe@velo.example>' },
+      tags: ['invoice'],
+    });
+    const sent = email.last;
+    assert.ok(sent !== undefined);
+    testMatch.same([...(sent.attachments[0]?.content ?? [])], [0xc3, 0xa7, 0x61, 0x79]);
+    testMatch.same(sent.recipients, ['ada@mail.example']);
+    testMatch.same(sent.headers, { 'List-Unsubscribe': '<mailto:unsubscribe@velo.example>' });
+    testMatch.same(sent.tags, ['invoice']);
+  });
+});
+
+describe('[4.2] invalid messages', () => {
+  test('[4.2.1] each wrong part fails with EmailInvalidError naming it, and nothing is sent', async () => {
+    const email = await memory();
+    const base: EmailMessage = { to: 'ada@mail.example', subject: 'Hi', text: 'Hi' };
+    const cases: [string, EmailMessage][] = [
+      ['from', { ...base, from: 'not an address' }],
+      ['to', { ...base, to: [] }],
+      ['to', { ...base, to: 'ada@' }],
+      ['to', { ...base, to: 'ada@mail..example' }],
+      ['to', { ...base, to: { address: 'ada@mail.example', name: 'Ada\r\nBcc: x@mail.example' } }],
+      ['cc', { ...base, cc: ['@mail.example'] }],
+      ['bcc', { ...base, bcc: 'ada mail.example' }],
+      ['reply-to', { ...base, replyTo: 'nobody' }],
+      ['subject', { ...base, subject: '' }],
+      ['subject', { ...base, subject: 'Hi\nthere' }],
+      ['body', { to: 'ada@mail.example', subject: 'Hi', html: '  ' }],
+      [
+        'attachments',
+        { ...base, attachments: [{ filename: 'a.txt', content: 'a', contentType: 'text' }] },
+      ],
+      [
+        'attachments',
+        { ...base, attachments: [{ filename: 'a.png', content: 'a', contentId: '<x>' }] },
+      ],
+      ['headers', { ...base, headers: { Subject: 'Other' } }],
+      ['headers', { ...base, headers: { 'Bad Name': 'x' } }],
+      ['tags', { ...base, tags: [''] }],
+    ];
+    for (const [field, message] of cases) {
+      const e = await testTool.rejectionOf(email.send(message));
+      assert.ok(e instanceof EmailInvalidError, field);
+      testMatch.like(e.params, { connection: 'main', field, $status: 400 });
+    }
+    testMatch.same(email.sent, []);
+  });
+
+  test('[4.2.2] without a sender in the message or the connection the message is invalid', async () => {
+    const email = EmailMemory.create().configure({}).attach();
+    await email.connect();
+    const e = await testTool.rejectionOf(
+      email.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hi' }),
+    );
+    assert.ok(e instanceof EmailInvalidError);
+    assert.equal(e.params['field'], 'from');
+  });
+
+  test('[4.2.3] a from of the options that is no mailbox stops the connect', async () => {
+    const email = EmailMemory.create().configure({ from: 'Velo' }).attach();
+    assert.equal(await testTool.rejectionCodeOf(email.connect()), 'leyyo.email.wrong-from');
+    assert.equal(email.isConnected, false);
+  });
+});

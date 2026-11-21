@@ -1,0 +1,115 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+                                   ░██░██
+                                      ░██
+ ░███████ ░█████████████  ░██████  ░██░██
+░██    ░██░██   ░██   ░██      ░██ ░██░██
+░█████████░██   ░██   ░██ ░███████ ░██░██
+░██       ░██   ░██   ░██░██   ░██ ░██░██
+ ░███████ ░██   ░██   ░██ ░█████░██░██░██
+
+                           ░██
+                           ░██
+ ░███████ ░█████████████░████████░████████
+░██       ░██   ░██   ░██  ░██   ░██    ░██
+ ░███████ ░██   ░██   ░██  ░██   ░██    ░██
+       ░██░██   ░██   ░██  ░██   ░███   ░██
+ ░███████ ░██   ░██   ░██   ░████░██░█████
+                                 ░██
+                                 ░██
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+🟩 leyyo
+🟩 email
+🟩 smtp
+🟩 nodemailer
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
+# @leyyo/email-smtp
+
+The SMTP driver of the Leyyo e-mail senders, on [nodemailer](https://nodemailer.com): any SMTP
+server or relay (the company's relay, Amazon SES, Mailgun, Brevo, Postmark and SendGrid over
+SMTP). It extends `EmailBase` of `@leyyo/email`, so it has the same `send`, setup, health check,
+metrics and errors as every e-mail driver.
+
+```ts
+import { EMAIL_SMTP_CONFIG, EmailSmtp } from '@leyyo/email-smtp';
+
+EmailSmtp.configure(EMAIL_SMTP_CONFIG); // `main`, EMAIL_SMTP_*
+EmailSmtp.named('alerts')
+  .configure({ host: 'smtp.velo.example', user, password, from: 'alerts@velo.example' })
+  .native({ tls: { ca: relayCa }, maxConnections: 2 })
+  .optional();
+```
+
+## Options
+
+| Option             | `EMAIL_SMTP_*`       | Default             | What it is                                                                  |
+| ------------------ | -------------------- | ------------------- | --------------------------------------------------------------------------- |
+| `host`             | `HOST`               | required            | the server's host name or address                                           |
+| `port`             | `PORT`               | `587`               | the port (`465` is the usual port of `secure`)                              |
+| `secure`           | `SECURE`             | `false`             | implicit TLS; otherwise STARTTLS when the server offers it (nodemailer's)   |
+| `user`, `password` | `USER`, `PASSWORD`   | none                | SMTP AUTH; no login without `user`                                          |
+| `pool`             | `POOL`               | `true`              | keeps connections open and reuses them                                      |
+| `tagsHeader`       | `TAGS_HEADER`        | none (tags dropped) | the header the tags go into, joined with `, ` (`X-PM-Tag`, `X-Mailgun-Tag`) |
+| `from`             | `FROM`               | none                | the sender of the messages that give none                                   |
+| `connectTimeoutMs` | `CONNECT_TIMEOUT_MS` | 10 s                | connecting and the greeting (`connectionTimeout`, `greetingTimeout`)        |
+| `callTimeoutMs`    | `CALL_TIMEOUT_MS`    | 1 minute            | one send or ping; also nodemailer's `socketTimeout`; `0` for no limit       |
+
+`host`, `port`, `secure`, `user`, `password` and `pool` are sealed: they never change while the
+application runs. `.native(...)` takes nodemailer's SMTP and pool options (`tls`, `dkim`, `name`,
+`maxConnections`, `rateLimit`, `maxRequeues`, `logger`); the options above win over it, and the
+start warns about a key it overrides (`host`, `port`, `secure`, `auth`, `pool`, `url`, `service`,
+the three timeouts). `nodemailer` is re-exported: the only copy of the process.
+
+## How it sends
+
+- **Connect**: the transport is created and checked with nodemailer's `verify()` (connect,
+  greeting, STARTTLS, login), so a wrong host or password stops the start. `ping` verifies again.
+- **Message**: the addresses go to nodemailer as `{ name, address }`, so it encodes a name that is
+  not ASCII (RFC 2047); the envelope is `wire.recipients`, so `bcc` is in the envelope and never in
+  a header. Attachments keep their `cid` for inline images; the message's headers are written as
+  given.
+- **Tags**: SMTP has no tags. They are dropped unless `tagsHeader` names the header the relay
+  reads (`X-PM-Tag` of Postmark, `X-Mailgun-Tag` of Mailgun); a generic `X-Tags` would only show
+  them to the recipient.
+- **Answer**: `messageId` is the `Message-ID` header nodemailer wrote (`<...@...>`); `accepted` the
+  recipients the server took. A message some recipients were refused for is sent to the others;
+  one refused for all fails with `EmailRejectedError`.
+- **No resend**: nodemailer's pool sends a message again when its connection closed while it was
+  sent (`maxRequeues`); the driver sets it to `0`, since the server may have taken it already
+  (`docs/design.md`, no retries). `.native({ maxRequeues: 1 })` turns it back on.
+- **Time limit**: nodemailer cannot stop a message it is sending; at the end of `callTimeoutMs` the
+  send fails with `EmailTimeoutError` and nodemailer's `socketTimeout` (the same limit) ends the
+  silent socket.
+
+## Errors
+
+| nodemailer                                                  | Error                      |
+| ----------------------------------------------------------- | -------------------------- |
+| `EAUTH`, reply 530, 534, 535, 538                           | `EmailAuthenticationError` |
+| `ETIMEDOUT` of a silent socket (`SOCKET_TIMEOUT`)           | `EmailTimeoutError`        |
+| `ETIMEDOUT` while connecting or greeting                    | `EmailUnavailableError`    |
+| `ECONNECTION`, `ESOCKET`, `EDNS`, Node's socket codes       | `EmailUnavailableError`    |
+| reply 552, or a 4xx/5xx reply about a rate or a quota       | `EmailQuotaError`          |
+| another 4xx reply (421, 450, 451, 452: try again later)     | `EmailUnavailableError`    |
+| reply 550 and up (550, 551, 553, 554: refused), `EENVELOPE` | `EmailRejectedError`       |
+| anything else (500 to 549, TLS errors, ...)                 | `EmailProviderError`       |
+
+A rate or a quota is told by the words of the reply (`rate`, `quota`, `too many`, `throttl`,
+`limit exceeded`), since servers use 421, 450, 451 and 550 for it alike.
+
+## Tests
+
+The tests run `emailSuite` and the driver's own checks against an in-process server of
+[smtp-server](https://nodemailer.com/extras/smtp-server) on a free local port, the messages read
+back with [mailparser](https://nodemailer.com/extras/mailparser): envelope, headers, bodies and
+attachments, login, a refused recipient, a server that never answers and a closed port. No test
+reaches the network; the Docker catalog has no mail catcher yet.

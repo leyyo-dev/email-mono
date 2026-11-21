@@ -1,0 +1,11 @@
+{
+  "leyyo.email.error": {
+    "EmailUnavailableError": "E-mail connection {{connection}} is unavailable ({{op}})",
+    "EmailAuthenticationError": "E-mail connection {{connection}} was refused its credentials or its sender ({{op}})",
+    "EmailQuotaError": "E-mail connection {{connection}} reached a limit of the provider ({{op}})",
+    "EmailTimeoutError": "E-mail connection {{connection}} did not answer in time ({{op}})",
+    "EmailRejectedError": "E-mail connection {{connection}} was refused the message by the provider ({{op}})",
+    "EmailInvalidError": "E-mail message for {{connection}} is invalid ({{field}})",
+    "EmailProviderError": "E-mail connection {{connection}} failed ({{op}})"
+  }
+}

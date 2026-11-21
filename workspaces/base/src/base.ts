@@ -1,0 +1,537 @@
+import {
+  BaseError,
+  connections,
+  DeveloperError,
+  logger,
+  networkErrors,
+  sourceHookTool,
+  sourceSettings,
+  type HookSet,
+  type SourceSettings,
+} from '@leyyo/core';
+import { EmailAuthenticationError } from './email-authentication.error.ts';
+import { EmailInvalidError } from './email-invalid.error.ts';
+import { EmailProviderError } from './email-provider.error.ts';
+import { EmailQuotaError } from './email-quota.error.ts';
+import { EmailRejectedError } from './email-rejected.error.ts';
+import { EmailTimeoutError } from './email-timeout.error.ts';
+import { EmailUnavailableError } from './email-unavailable.error.ts';
+import { emailHooks, type EmailHook } from './hooks.ts';
+import type { EmailMessage, EmailRecipient, EmailSent, WireAddress, WireEmail } from './message.ts';
+import { emailMetrics, type EmailOutcome } from './metrics.ts';
+import { wireBuilder } from './wire-builder.ts';
+
+/** One of the error classes a driver maps the errors of its library to. */
+export type EmailErrorClass =
+  | typeof EmailUnavailableError
+  | typeof EmailAuthenticationError
+  | typeof EmailQuotaError
+  | typeof EmailTimeoutError
+  | typeof EmailRejectedError
+  | typeof EmailInvalidError
+  | typeof EmailProviderError;
+
+const log = logger.named('leyyo.email.EmailBase');
+
+/** The error classes of the package, with the outcome of a send that failed with each. */
+const OUTCOMES: readonly (readonly [EmailErrorClass, EmailOutcome])[] = [
+  [EmailInvalidError, 'invalid'],
+  [EmailRejectedError, 'rejected'],
+  [EmailQuotaError, 'quota'],
+  [EmailTimeoutError, 'timeout'],
+  [EmailUnavailableError, 'unavailable'],
+  [EmailAuthenticationError, 'authentication'],
+  [EmailProviderError, 'error'],
+];
+
+/** The error classes of HTTP statuses an e-mail API answers, for `classOfStatus`. */
+const STATUSES: Readonly<Record<number, EmailErrorClass>> = {
+  400: EmailRejectedError,
+  401: EmailAuthenticationError,
+  403: EmailAuthenticationError,
+  404: EmailRejectedError,
+  408: EmailTimeoutError,
+  413: EmailRejectedError,
+  422: EmailRejectedError,
+  429: EmailQuotaError,
+  502: EmailUnavailableError,
+  503: EmailUnavailableError,
+  504: EmailTimeoutError,
+};
+
+/** The name of an e-mail connection created without one. */
+export const EMAIL_DEFAULT_NAME = 'main';
+
+/** How long a send or a ping may take when the options give no `callTimeoutMs`: 1 minute. */
+export const EMAIL_CALL_TIMEOUT_MS = 60_000;
+
+/**
+ * The options every driver shares; a driver's options extend them. `0` turns a limit off.
+ */
+export interface EmailOptions {
+  /**
+   * The sender of the messages that give none: `noreply@velo.example`, `Velo <noreply@velo.example>`
+   * or a mailbox object. Without it every message gives its own `from`.
+   */
+  readonly from?: EmailRecipient | undefined;
+  /** How long connecting may take; the driver's default when missing (its README lists it). */
+  readonly connectTimeoutMs?: number | undefined;
+  /**
+   * How long one send or ping may take, the provider's answer included: `EMAIL_CALL_TIMEOUT_MS`
+   * when missing, `0` for no limit. A send that runs out of it fails with `EmailTimeoutError`; the
+   * provider may still deliver the message.
+   */
+  readonly callTimeoutMs?: number | undefined;
+}
+
+/**
+ * Where a connection takes its settings from, given by its setup: the options themselves, or the
+ * config section to read them from at bootstrap (`SourceSettings` of `@leyyo/core`).
+ */
+export type EmailSettings<O extends object, C extends object> = SourceSettings<O, C>;
+
+/**
+ * What only the packages of leyyo use of a connection (`nam.1.6`).
+ * @internal
+ */
+export interface EmailBaseLeyyo<O> {
+  /** The options of the connection, read from its config on the first call (after the load). */
+  options(): O;
+  /** What `.native(...)` gave the driver; `undefined` without it. */
+  readonly library: unknown;
+}
+
+const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+
+/**
+ * A named connection to an e-mail provider: an SMTP server, or the HTTP API of a provider
+ * (Resend, SendGrid, Postmark). `send` checks the message and turns it into a `WireEmail` before
+ * the driver gets it, so every driver gets the same input and no invalid message reaches a
+ * provider; the base gives every driver the same setup, lifecycle, health check, call limit,
+ * metrics and error mapping. The lifecycle opens it at bootstrap and closes it at shutdown.
+ */
+export abstract class EmailBase<
+  N = unknown,
+  O extends EmailOptions = EmailOptions,
+  C extends object = O,
+> {
+  /**
+   * The setup of the connection `main`, configured: `{Driver}.configure({ ... })`. The steps after
+   * it (`.native(...)`, `.hook(...)`) chain; `.attach()` is optional: it builds the connection there
+   * and returns it, else the connection is built when the application starts.
+   */
+  static configure<S extends { configure(value: never): S }>(
+    this: { create(name?: string): S },
+    value: Parameters<S['configure']>[0],
+  ): S {
+    return this.create().configure(value);
+  }
+
+  /** The setup of a connection with a name, configured next: `{Driver}.named('alerts').configure({ ... })`. */
+  static named<S extends { configure(value: never): S }>(
+    this: { create(name?: string): S },
+    name: string,
+  ): Pick<S, 'configure'> {
+    const setup = this.create(name);
+    return { configure: (value) => setup.configure(value) };
+  }
+
+  /** The name of the connection, unique among the e-mail connections of the process. */
+  readonly name: string;
+  /** The driver, e.g. `smtp`. */
+  readonly tech: string;
+  private readonly _emailSettings: EmailSettings<O, C>;
+  private readonly _emailLibrary: unknown;
+  /** The connection's own hooks, from `.hook(...)` of its setup. */
+  private readonly _emailHooks: HookSet<EmailHook> | undefined;
+  private _emailResolved: O | undefined;
+  /** The sender of the options, checked when the connection opens. */
+  private _emailFrom: WireAddress | undefined;
+  private _emailLeyyo: EmailBaseLeyyo<O> | undefined;
+  private _native: N | undefined;
+  /** The connect on its way: a second `connect` joins it, `close` waits for it. */
+  private _emailConnecting: Promise<void> | undefined;
+  /** When the connection opened, epoch milliseconds, for the `closed` hook. */
+  private _emailOpenedAt = 0;
+
+  /**
+   * Takes the driver, the name, where the settings come from and what `.native(...)` gave,
+   * and the hooks `.hook(...)` gave.
+   * @throws {DeveloperError} `leyyo.email.invalid-name`.
+   */
+  protected constructor(
+    tech: string,
+    name: string | undefined,
+    settings: EmailSettings<O, C>,
+    library?: unknown,
+    hooks?: HookSet<EmailHook>,
+  ) {
+    const given = name ?? EMAIL_DEFAULT_NAME;
+    if (!NAME.test(given)) {
+      throw new DeveloperError(
+        'leyyo.email.invalid-name',
+        'An e-mail connection name is kebab-case',
+        {
+          name: given,
+          hint: 'The name keys the connection in the pool, its config prefix and its metrics; it is lowercase kebab-case.',
+          fix: "Give a kebab-case name: EmailSmtp.named('alerts').configure({ ... }), or leave it out for 'main'.",
+        },
+      );
+    }
+    this.tech = tech;
+    this.name = given;
+    this._emailSettings = settings;
+    this._emailLibrary = library;
+    this._emailHooks = hooks;
+  }
+
+  /**
+   * The view of the connection for the packages of leyyo.
+   * @internal
+   */
+  get $leyyo(): EmailBaseLeyyo<O> {
+    this._emailLeyyo ??= { options: () => this.resolved(), library: this._emailLibrary };
+    return this._emailLeyyo;
+  }
+
+  /**
+   * The client of the driver's library (a transport, an `HttpClient`), for what Leyyo does not
+   * offer.
+   * @throws {DeveloperError} `leyyo.email.not-open` before `connect`.
+   */
+  get native(): N {
+    if (this._native === undefined) {
+      throw new DeveloperError(
+        'leyyo.email.not-open',
+        'The native client exists once the connection is open',
+        {
+          connection: this.name,
+          hint: 'The client of the library is made when the connection opens: at bootstrap, or by connect().',
+          fix: 'Read native after the application started (in a handler or an @OnReady hook), or await connection.connect() first.',
+        },
+      );
+    }
+    return this._native;
+  }
+
+  /** Whether the connection is open. */
+  get isConnected(): boolean {
+    return this._native !== undefined;
+  }
+
+  /**
+   * Sends a message: checks it, turns it into a `WireEmail` (the sender resolved, the addresses
+   * checked, their domains in lower case), and gives it to the driver within `callTimeoutMs`.
+   * Counted in `emailMetrics` by its outcome.
+   * @throws {EmailInvalidError} for a wrong message, before anything is sent;
+   * {EmailUnavailableError} when the connection is not open or down; the other error classes,
+   * mapped from the library's error.
+   */
+  send(message: EmailMessage): Promise<EmailSent> {
+    return this._measure(async () => {
+      const wire = wireBuilder.build(message, this._emailFrom, this.name);
+      const native = this.getOpenNative('send');
+      return this._within('send', (signal) => this.deliver(native, wire, signal));
+    });
+  }
+
+  /**
+   * Opens the connection; the lifecycle calls it at bootstrap, after the config is loaded. Does
+   * nothing when it is open; a call while one opens waits for that one.
+   * @throws {DeveloperError} `leyyo.email.wrong-from` for a `from` of the options that is no
+   * mailbox; {EmailUnavailableError} and the other error classes, mapped from the library's error.
+   */
+  async connect(): Promise<void> {
+    if (this._native !== undefined) {
+      return;
+    }
+    // A missing or wrong config is the config's error, never one of the provider.
+    this._emailFrom = this._fromOf(this.resolved().from);
+    // One open at a time: concurrent calls share it, so the driver never opens two clients.
+    const connecting = (this._emailConnecting ??= this._emailConnect());
+    try {
+      await connecting;
+    } finally {
+      if (this._emailConnecting === connecting) {
+        this._emailConnecting = undefined;
+      }
+    }
+  }
+
+  /**
+   * Closes the connection; the lifecycle calls it at shutdown. Does nothing when it is closed. A
+   * connect on its way is waited for, and the client it opened is closed.
+   * @throws {EmailProviderError} and the other error classes, mapped from the library's error.
+   */
+  async close(): Promise<void> {
+    // A connect on its way ends first, so the client it opens is closed here, never left open.
+    await this._emailConnecting?.catch(() => undefined);
+    const native = this._native;
+    if (native === undefined) {
+      return;
+    }
+    this._native = undefined;
+    try {
+      await this.disconnect(native);
+    } catch (e) {
+      throw this.mapError(e, 'close');
+    } finally {
+      sourceHookTool.closed(emailHooks, {
+        area: 'email',
+        tech: this.tech,
+        name: this.name,
+        openedAt: this._emailOpenedAt,
+        own: this._emailHooks,
+      });
+    }
+  }
+
+  /**
+   * The health check: the driver's cheapest call that proves the provider answers, within
+   * `callTimeoutMs`; a driver without one only checks that the connection is open.
+   * @throws {EmailUnavailableError} when the connection is not open, and the other error classes,
+   * mapped from the library's error.
+   */
+  async ping(): Promise<void> {
+    const connection = connections.find('email', this.name);
+    try {
+      const native = this.getOpenNative('ping');
+      await this._within('ping', (signal) => this.pingServer(native, signal));
+      connection?.report();
+    } catch (e) {
+      throw this._reported(e, 'ping', connection);
+    }
+  }
+
+  /**
+   * Turns an error of the library into an error class of the package, the original as its cause;
+   * for errors of the native client. An error of the package's classes and a `DeveloperError` come
+   * back as they are; another error of the platform (an error of `HttpClient` of `@leyyo/http`)
+   * goes through the driver's `errorClassOf` first, and comes back as it is when the driver does
+   * not map it.
+   */
+  mapError(e: unknown, op = 'native'): BaseError {
+    if (e instanceof DeveloperError || OUTCOMES.some(([cls]) => e instanceof cls)) {
+      return e as BaseError;
+    }
+    const cls = this.errorClassOf(e);
+    if (cls !== undefined) {
+      return cls.from(e, { connection: this.name, op });
+    }
+    return e instanceof BaseError ? e : EmailProviderError.from(e, { connection: this.name, op });
+  }
+
+  /**
+   * The options, resolved once: those given in code, or the values of the config, read after the
+   * config is loaded. Drivers read them when they open, never in their constructor.
+   * @throws {ConfigLoadError}, {DeveloperError} `leyyo.email.wrong-config`.
+   */
+  protected resolved(): O {
+    if (this._emailResolved === undefined) {
+      const read = sourceSettings.read(this._emailSettings, { area: 'email', name: this.name });
+      this._emailResolved = 'options' in read ? read.options : this.toOptions(read.config);
+    }
+    return this._emailResolved;
+  }
+
+  /**
+   * The options of a config: the config itself by default, since the config class implements the
+   * options interface (`C` = `O`). A driver whose config differs (`dsr.3.5`) turns it here.
+   */
+  protected toOptions(values: C): O {
+    return values as unknown as O;
+  }
+
+  /** Whether `code` is one of Node's codes for a server that cannot be reached (`networkErrors`). */
+  protected isNetworkCode(code: unknown): boolean {
+    return typeof code === 'string' && networkErrors.codes.has(code);
+  }
+
+  /**
+   * The error class of an HTTP status of an e-mail API, for the `errorClassOf` of an HTTP driver:
+   * 401 and 403 `EmailAuthenticationError`, 429 `EmailQuotaError`, 408 and 504
+   * `EmailTimeoutError`, 502 and 503 `EmailUnavailableError`, the other 4xx `EmailRejectedError`
+   * (the base checked the message, so the provider refused it), anything else
+   * `EmailProviderError`. A driver checks the provider's own error names first.
+   */
+  protected classOfStatus(status: number): EmailErrorClass {
+    const known = STATUSES[status];
+    if (known !== undefined) {
+      return known;
+    }
+    return status >= 400 && status < 500 ? EmailRejectedError : EmailProviderError;
+  }
+
+  /**
+   * Warns once per key that the driver sets these settings itself, over what `.native(...)` gave.
+   * @param native the settings given to `.native(...)`.
+   * @param owned the keys the driver sets.
+   */
+  protected warnOwned(native: object, owned: readonly string[]): void {
+    const given = native as Readonly<Record<string, unknown>>;
+    for (const key of owned) {
+      if (given[key] !== undefined) {
+        log.warn('an option of .native(...) is overridden by the options', {
+          option: key,
+          connection: this.name,
+          driver: this.tech,
+        });
+      }
+    }
+  }
+
+  /** What `.native(...)` gave the driver; `undefined` without it. */
+  protected get library(): unknown {
+    return this._emailLibrary;
+  }
+
+  /**
+   * The native client of an open connection.
+   * @throws {EmailUnavailableError} when the connection is not open.
+   */
+  protected getOpenNative(op: string): N {
+    if (this._native === undefined) {
+      throw new EmailUnavailableError({ connection: this.name, op });
+    }
+    return this._native;
+  }
+
+  /**
+   * The cheapest call that proves the provider answers, for `ping`; nothing by default, for an
+   * API without a free call. `signal` aborts when `callTimeoutMs` ran out.
+   */
+  protected pingServer(native: N, signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted();
+    return Promise.resolve(native).then(() => undefined);
+  }
+
+  /** Creates the client of the library and connects; reads the options. */
+  protected abstract open(): Promise<N>;
+  /** Closes the client of the library. */
+  protected abstract disconnect(native: N): Promise<void>;
+  /**
+   * Sends a checked message through the client and answers the provider's id and the accepted
+   * addresses. `signal` aborts when `callTimeoutMs` ran out; a driver passes it on to its client.
+   */
+  protected abstract deliver(native: N, wire: WireEmail, signal: AbortSignal): Promise<EmailSent>;
+  /** The error class of a library error; `undefined` for `EmailProviderError`. */
+  protected abstract errorClassOf(e: unknown): EmailErrorClass | undefined;
+
+  /** Opens the client and reports it; the work of one `connect`, however many wait for it. */
+  private async _emailConnect(): Promise<void> {
+    try {
+      this._native = await this.open();
+    } catch (e) {
+      throw this.mapError(e, 'connect');
+    }
+    this._emailOpenedAt = Date.now();
+    sourceHookTool.opened(emailHooks, {
+      area: 'email',
+      tech: this.tech,
+      name: this.name,
+      driver: this,
+      settings: this._emailSettings,
+      options: this.resolved(),
+      library: this._emailLibrary,
+      own: this._emailHooks,
+    });
+  }
+
+  /**
+   * The sender of the options, checked.
+   * @throws {DeveloperError} `leyyo.email.wrong-from`.
+   */
+  private _fromOf(from: EmailRecipient | undefined): WireAddress | undefined {
+    if (from === undefined) {
+      return undefined;
+    }
+    const address = wireBuilder.address(from);
+    if (address === undefined) {
+      throw new DeveloperError(
+        'leyyo.email.wrong-from',
+        'The from of an e-mail connection is no mailbox',
+        {
+          connection: this.name,
+          hint: 'The from of the options is the sender of every message that gives none; it is an address, with a name or without.',
+          fix: "Give an address: from: 'noreply@velo.example', 'Velo <noreply@velo.example>' or { address, name }.",
+        },
+      );
+    }
+    return address;
+  }
+
+  /**
+   * Runs a send: fails at once while an optional connection is known to be down (uncounted), maps the
+   * library's errors, tells the connection the result and counts it in `emailMetrics`.
+   */
+  private async _measure(work: () => Promise<EmailSent>): Promise<EmailSent> {
+    const connection = connections.find('email', this.name);
+    // Down: fails at once, before the message is even checked.
+    connection?.assertUp();
+    const startedAt = performance.now();
+    try {
+      const sent = await work();
+      emailMetrics.measured(this.name, 'ok', (performance.now() - startedAt) / 1000);
+      connection?.report();
+      return sent;
+    } catch (e) {
+      const mapped = this._reported(e, 'send', connection);
+      emailMetrics.measured(
+        this.name,
+        this._outcomeOf(mapped),
+        (performance.now() - startedAt) / 1000,
+      );
+      throw mapped;
+    }
+  }
+
+  /**
+   * The error of an operation, mapped, after telling the connection: only an error of the
+   * package's own classes that reached the provider, never a wrong message, nor an error that
+   * reached the send from elsewhere.
+   */
+  private _reported(
+    e: unknown,
+    op: string,
+    connection: { report(error?: unknown): void } | undefined,
+  ): BaseError {
+    const mapped = this.mapError(e, op);
+    if (!(mapped instanceof EmailInvalidError) && OUTCOMES.some(([cls]) => mapped instanceof cls)) {
+      connection?.report(mapped);
+    }
+    return mapped;
+  }
+
+  /**
+   * Runs `work` within `callTimeoutMs`: at the end of it the signal aborts and the call fails with
+   * `EmailTimeoutError`, whatever the driver does after.
+   */
+  private async _within<T>(op: string, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    const limitMs = this.resolved().callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
+    const controller = new AbortController();
+    // A driver that throws before its promise fails the same way.
+    const running = (async () => work(controller.signal))();
+    if (limitMs === 0) {
+      return running;
+    }
+    // A late failure of the driver, after the limit, is not left unhandled.
+    running.catch(() => undefined);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new EmailTimeoutError({ connection: this.name, op }));
+      }, limitMs);
+    });
+    try {
+      return await Promise.race([running, expired]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** The outcome label of a failed send. */
+  private _outcomeOf(e: BaseError): EmailOutcome {
+    return OUTCOMES.find(([cls]) => e instanceof cls)?.[1] ?? 'error';
+  }
+}

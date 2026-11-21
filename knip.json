@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    "workspaces/base": {
+      "ignoreDependencies": ["vitest"]
+    },
+    "workspaces/smtp": {
+      "ignoreDependencies": ["@types/smtp-server", "@types/mailparser"]
+    }
+  }
+}

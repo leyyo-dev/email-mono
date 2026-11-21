@@ -1,0 +1,94 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+                                   ░██░██
+                                      ░██
+ ░███████ ░█████████████  ░██████  ░██░██
+░██    ░██░██   ░██   ░██      ░██ ░██░██
+░█████████░██   ░██   ░██ ░███████ ░██░██
+░██       ░██   ░██   ░██░██   ░██ ░██░██
+ ░███████ ░██   ░██   ░██ ░█████░██░██░██
+
+                                                      ░██
+                                                      ░██
+░██░████░███████  ░███████  ░███████ ░████████  ░████████
+░███   ░██    ░██░██       ░██    ░██░██    ░██░██    ░██
+░██    ░█████████ ░███████ ░█████████░██    ░██░██    ░██
+░██    ░██              ░██░██       ░██    ░██░██   ░███
+░██     ░███████  ░███████  ░███████ ░██    ░██ ░█████░██
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+🟩 leyyo
+🟩 email
+🟩 resend
+🟩 http
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
+# @leyyo/email-resend
+
+The [Resend](https://resend.com) driver of the Leyyo e-mail senders: `POST /emails` of its HTTP API
+through `HttpClient` of `@leyyo/http`, without Resend's SDK. It extends `EmailBase` of
+`@leyyo/email`, so it has the same `send`, setup, health check, metrics and errors as every e-mail
+driver. The application attaches an http-client provider (`@leyyo/http-fetch`, `@leyyo/http-axios`).
+
+```ts
+import { FetchProvider } from '@leyyo/http-fetch';
+import { EMAIL_RESEND_CONFIG, EmailResend } from '@leyyo/email-resend';
+
+FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
+EmailResend.configure(EMAIL_RESEND_CONFIG); // `main`, EMAIL_RESEND_*
+```
+
+| Option          | `EMAIL_RESEND_*`  | Default                  | What it is                                      |
+| --------------- | ----------------- | ------------------------ | ----------------------------------------------- |
+| `apiKey`        | `API_KEY`         | required                 | the API key, `Authorization: Bearer ...`        |
+| `baseUrl`       | `BASE_URL`        | `https://api.resend.com` | the address of the API (a proxy, a test)        |
+| `from`          | `FROM`            | none                     | the sender of the messages that give none       |
+| `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute                 | one send; also the client's limit; `0` for none |
+
+`apiKey` and `baseUrl` are sealed. The client sends no correlation id and no baggage: only the key.
+
+## How it sends
+
+- **Connect** makes no call: a sending-only key can read nothing else, so a wrong key shows at the
+  first send (`EmailAuthenticationError`), and `ping` only checks that the connection is open.
+- **Body**: `from`, `to`, `cc`, `bcc` and `reply_to` as `"Name" <address>`, `subject`, `html`,
+  `text`, `attachments` (`filename`, `content` in base64, `content_type`, `content_id` for an
+  inline image), `headers` and `tags`.
+- **Tags**: Resend takes `{ name, value }`. A tag `kind=receipt` is sent as
+  `{ name: 'kind', value: 'receipt' }`, a tag `rental` as `{ name: 'rental', value: 'true' }`.
+  Resend allows ASCII letters, digits, `_` and `-` in both; another character is refused (422).
+- **Answer**: `{ id }` is the `messageId`; every recipient is `accepted` (Resend takes the message
+  whole or refuses it).
+- A message without `to` (only `cc` or `bcc`) is refused with `EmailInvalidError` (`field: 'to'`)
+  before the call: Resend needs a `to`.
+- No retries (`docs/design.md`); Resend's `Idempotency-Key` is not sent yet.
+
+## Errors
+
+The `name` of Resend's error answer first, then the status (`classOfStatus` of the base):
+
+| Resend                                                                                                | Error                      |
+| ----------------------------------------------------------------------------------------------------- | -------------------------- |
+| `missing_api_key`, `invalid_api_key`, `restricted_api_key`, `suspended_api_key`, `invalid_permission` | `EmailAuthenticationError` |
+| `rate_limit_exceeded`, `daily_quota_exceeded`, `monthly_quota_exceeded`, `email_above_quota` (403)    | `EmailQuotaError`          |
+| `service_unavailable`, `dns_lookup_failed`; 502, 503; the server not reached                          | `EmailUnavailableError`    |
+| `application_error`, `internal_server_error`; another 5xx                                             | `EmailProviderError`       |
+| `validation_error` 403 (a domain that is not verified); 401, 403                                      | `EmailAuthenticationError` |
+| `validation_error` 400 or 422, `invalid_attachment`, `missing_required_field`; another 4xx            | `EmailRejectedError`       |
+| 408, 504; the client's or the call's time limit                                                       | `EmailTimeoutError`        |
+
+Relied on: the [API reference of Resend](https://resend.com/docs/api-reference/emails/send-email)
+and [its error list](https://resend.com/docs/api-reference/errors), read 2026-11-21.
+
+## Tests
+
+`emailSuite` and the driver's own checks run against a fake of the API on a local HTTP server
+(`vitestKit.useHttpServer` of `@leyyo/test`) through `@leyyo/http-fetch`; no test reaches the
+network.

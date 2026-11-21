@@ -1,0 +1,73 @@
+{
+  "name": "@leyyo/email-smtp",
+  "version": "0.1.0",
+  "description": "The SMTP driver of the Leyyo e-mail senders, on nodemailer: a pooled SMTP transport with STARTTLS or implicit TLS, its replies mapped to the errors of @leyyo/email",
+  "keywords": [
+    "leyyo",
+    "email",
+    "smtp",
+    "nodemailer",
+    "typescript",
+    "x-be-component",
+    "x-mr-child"
+  ],
+  "homepage": "https://github.com/leyyonet/email-mono#readme",
+  "bugs": {
+    "url": "https://github.com/leyyonet/email-mono/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leyyonet/email-mono.git",
+    "directory": "workspaces/smtp"
+  },
+  "license": "ISC",
+  "author": {
+    "name": "Mustafa Yelmer"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "@leyyo/email-mono": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build": "rimraf dist && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.existsSync('src/assets')&&fs.cpSync('src/assets','dist/assets',{recursive:true})\" && leyyo-build manifest",
+    "test": "vitest run",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --check .",
+    "format:fix": "prettier --write .",
+    "test:fix": "vitest run --update",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "check": "npm run x:type && npm run lint && npm run format && npm run test",
+    "fix": "npm run format:fix && npm run lint:fix",
+    "clean": "rimraf dist",
+    "clean:all": "rimraf dist",
+    "x:type": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@leyyo/core": "^2.0.73",
+    "@leyyo/email": "^0.1.0"
+  },
+  "devDependencies": {
+    "@leyyo/core": "^2.0.73",
+    "@leyyo/email": "*",
+    "@leyyo/test": "^2.0.18",
+    "@types/mailparser": "^3.9.0",
+    "@types/smtp-server": "^3.5.13",
+    "mailparser": "^3.15.0",
+    "smtp-server": "^3.21.7"
+  },
+  "dependencies": {
+    "nodemailer": "^10.6.1"
+  }
+}

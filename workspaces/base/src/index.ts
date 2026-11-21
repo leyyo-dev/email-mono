@@ -1,0 +1,34 @@
+import './guard.ts';
+
+export {
+  EMAIL_CALL_TIMEOUT_MS,
+  EMAIL_DEFAULT_NAME,
+  EmailBase,
+  type EmailBaseLeyyo,
+  type EmailErrorClass,
+  type EmailOptions,
+  type EmailSettings,
+} from './base.ts';
+export { EmailAuthenticationError } from './email-authentication.error.ts';
+export { EmailInvalidError } from './email-invalid.error.ts';
+export { EmailProviderError } from './email-provider.error.ts';
+export { EmailQuotaError } from './email-quota.error.ts';
+export { EmailRejectedError } from './email-rejected.error.ts';
+export { EmailTimeoutError } from './email-timeout.error.ts';
+export { EmailUnavailableError } from './email-unavailable.error.ts';
+export type {
+  EmailAddress,
+  EmailAttachment,
+  EmailMessage,
+  EmailRecipient,
+  EmailSent,
+  WireAddress,
+  WireAttachment,
+  WireEmail,
+} from './message.ts';
+export { EmailHost } from './host.ts';
+export type { EmailHook } from './hooks.ts';
+export { InjectEmail } from './inject.ts';
+export { emailMetrics, type EmailMetrics, type EmailOutcome } from './metrics.ts';
+export { emails, type EmailBaseClass, type EmailPool } from './pool.ts';
+export { EmailSetup, type EmailFactory, type EmailSetupLeyyo } from './setup.ts';
