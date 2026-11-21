@@ -20,6 +20,7 @@ metrics and mapped errors. Decided 2026-11-21.
 | `workspaces/sparkpost` | `@leyyo/email-sparkpost` | `EmailSparkpost` | `HttpClient` (no SDK)   | built |
 | `workspaces/mailtrap`  | `@leyyo/email-mailtrap`  | `EmailMailtrap`  | `HttpClient` (no SDK)   | built |
 | `workspaces/ses`       | `@leyyo/email-ses`       | `EmailSes`       | `@aws-sdk/client-sesv2` | built |
+| `workspaces/azure`     | `@leyyo/email-azure`     | `EmailAzure`     | `HttpClient` (no SDK)   | built |
 
 ## The base
 
@@ -107,6 +108,23 @@ metrics and mapped errors. Decided 2026-11-21.
     account). Resend, Mailgun, SparkPost, Mailtrap, Mailjet and SES make none: a sending-only key
     or policy can do nothing else, so a wrong key shows at the first send and `ping` only checks
     that the connection is open.
+
+12. **Microsoft 365 through Microsoft Graph** (2026-11-21): `@leyyo/email-azure` sends with
+    `POST users/{mailbox}/sendMail` of Graph, not Azure Communication Services (ACS) Email. A
+    company on Microsoft 365 sends from its own Exchange Online mailboxes (`noreply@`, a shared
+    mailbox) with the domain, SPF, DKIM and DMARC it already has, and the copies can land in Sent
+    Items; ACS needs its own Azure resource, a domain verified there and its own sender addresses,
+    and is a bulk sender like SES rather than "the company's mail". Graph is one JSON call with a
+    bearer token, so it goes through `HttpClient` (decision 3); the token is the
+    client-credentials grant of `oidcClientCredentials` of `@leyyo/http` (scope
+    `https://graph.microsoft.com/.default`), so the driver writes no token code. ACS can be
+    another driver later (`@leyyo/email-acs`), with its own key or token.
+13. **The sender of Graph is the mailbox of the URL** (2026-11-21): the driver sends from
+    `wire.from.address` (the message's `from`, else the connection's), not always from the
+    configured mailbox. Graph sends as the mailbox it is called on, so this needs no send-as right,
+    and one app registration serves the mailboxes its access policy allows; refusing another `from`
+    would only force one connection per mailbox. What the app may reach is the tenant's
+    application access policy, not the driver's.
 
 ## Drivers
 
@@ -210,3 +228,30 @@ passed on, the provider's own error first and `classOfStatus` after it).
 - Tests: a fake of the API v2 on a local HTTP server through the SDK's `endpoint`, with fixed fake
   credentials; the SDK signs, the fake answers `{ MessageId }` or an error through
   `x-amzn-ErrorType`.
+
+### Microsoft Graph (`@leyyo/email-azure`, 2026-11-21)
+
+- `POST users/{mailbox}/sendMail` with `{ message, saveToSentItems }` (`saveToSentItems` false by
+  default), the mailbox encoded in the path with its `@` kept. The token comes from
+  `oidcClientCredentials` (`tokenUrl` `{loginUrl}{tenantId}/oauth2/v2.0/token`, Basic
+  authentication of the client, kept until a minute before it expires, one request for concurrent
+  sends). `tenantId` is checked to be an id or a domain, so it cannot leave the path.
+- Connect takes the first token within `connectTimeoutMs` (a wrong tenant, client or secret stops
+  the start); the mailbox shows only at the first send (decision 11: no Graph call every
+  `Mail.Send` app may make). `ping` asks the token provider again.
+- One body: the HTML when given, else the text; the text alternative of a message with both is
+  not sent. Attachments as `fileAttachment` (base64, `isInline` and `contentId` for inline
+  images), at most 3 MB in all (`EMAIL_AZURE_MAX_ATTACHMENT_BYTES`; the request is about 4 MB at
+  most), refused before the call with `field: 'attachments'`. Headers go to
+  `internetMessageHeaders`, only `X-...` ones (others refused with `field: 'headers'`); tags are
+  `categories`. A message to `cc` or `bcc` only is sent.
+- The id is the `request-id` header of the 202 (Graph answers no body): Graph's request id, not
+  the Internet message id.
+- Errors: a refused token request (`OidcTokenRefusedError`) authentication; Graph's `error.code`
+  (`ErrorAccessDenied`, `ErrorInvalidUser`, `MailboxNotEnabledForRESTAPI` and the token errors
+  authentication; `ErrorInvalidRecipients`, `ErrorMessageSizeExceeded` rejected;
+  `ApplicationThrottled` quota; `ServiceNotAvailable` unavailable); then a 404 authentication (a
+  mailbox not in the tenant) and `classOfStatus`.
+- Tests: fakes of Entra ID's token endpoint and of Graph on two local HTTP servers;
+  `test/live.test.ts` sends one real message when `EMAIL_AZURE_TENANT_ID`, `_CLIENT_ID`,
+  `_CLIENT_SECRET`, `_FROM` and `_TEST_TO` are set.

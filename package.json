@@ -32,7 +32,8 @@
     "workspaces/mailjet",
     "workspaces/sparkpost",
     "workspaces/mailtrap",
-    "workspaces/ses"
+    "workspaces/ses",
+    "workspaces/azure"
   ],
   "engines": {
     "node": ">=26"

@@ -37,7 +37,7 @@ export class EmailMailjetConfig implements EmailMailjetOptions {
   /** `EMAIL_MAILJET_BASE_URL`: the address of the API; `https://api.mailjet.com` when missing. */
   @Field('leyyo.core.PlainText | undefined') @Sealed() baseUrl: string | undefined;
   /** `EMAIL_MAILJET_SANDBOX_MODE`: checks messages without delivering them; off when missing. */
-  @Field('leyyo.core.Boolean | undefined') @Sealed() sandboxMode: boolean | undefined;
+  @Field('boolean | undefined') @Sealed() sandboxMode: boolean | undefined;
   /** `EMAIL_MAILJET_FROM`: the sender of the messages that give none (a validated sender). */
   @Field('leyyo.core.PlainText | undefined') from: string | undefined;
   /** `EMAIL_MAILJET_CALL_TIMEOUT_MS`: how long one send may take; 1 minute when missing, `0` for no limit. */

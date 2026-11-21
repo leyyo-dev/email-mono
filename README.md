@@ -37,6 +37,7 @@ Workspaces (each versions on its own):
 | `workspaces/sparkpost` | `@leyyo/email-sparkpost` | `EmailSparkpost`: SparkPost's `POST /api/v1/transmissions` through `HttpClient`, no SDK; US or EU                    |
 | `workspaces/mailtrap`  | `@leyyo/email-mailtrap`  | `EmailMailtrap`: Mailtrap's `POST /api/send`, or its sandbox inbox, through `HttpClient`, no SDK                     |
 | `workspaces/ses`       | `@leyyo/email-ses`       | `EmailSes`: Amazon SES `SendEmail` of its API v2 through `@aws-sdk/client-sesv2` (SigV4 signing)                     |
+| `workspaces/azure`     | `@leyyo/email-azure`     | `EmailAzure`: Microsoft 365 through `sendMail` of Microsoft Graph, an Entra ID application token, no SDK             |
 
 The decisions of each driver are in `docs/design.md`.
 
