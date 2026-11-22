@@ -51,7 +51,7 @@ Templates: the message's `template: { id, data }` (a template stored at the prov
 fields each driver sends it as; the drivers marked refused fail such a message with
 `EmailInvalidError` (`field: 'template'`) before the call. The decisions of each driver are in
 `docs/design.md`. Clouds reached only by SMTP (Huawei Cloud) are listed
-in the README of `@leyyo/email-smtp`; the clouds without a send API are in `docs/todo.md`.
+in the README of `@leyyo/email-smtp`; the clouds without a send API are in `docs/todo.md` of leyyo/common-mono.
 
 ## Commands
 

@@ -93,7 +93,7 @@ the three timeouts). `nodemailer` is re-exported: the only copy of the process.
 ## Clouds reached by SMTP
 
 A cloud whose e-mail service has no HTTP API is reached by SMTP with this driver (Huawei Cloud; the
-clouds without any are listed in `docs/todo.md`), as is a feature an API driver refuses (copies and
+clouds without any are listed in `docs/todo.md` of leyyo/common-mono), as is a feature an API driver refuses (copies and
 files of Alibaba DirectMail). Oracle Cloud has both (`@leyyo/email-oracle`).
 
 | Service                           | `host`                                                                                           | `port`, `secure`                                     | `user`, `password`                                                                |

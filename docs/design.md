@@ -84,7 +84,7 @@ metrics and mapped errors. Decided 2026-11-21.
    Listmonk) are left until asked for; SMTP reaches them meanwhile.
 5. **No retries in the base**: a send that failed may have been delivered (a timeout after the
    provider took it), so sending again is the caller's choice; a queue of leyyo/queue-mono, or the
-   mail classes of `docs/todo.md` [1], is the place for it. A driver may retry what its provider
+   mail classes of `email-1` (`docs/todo.md` of leyyo/common-mono), is the place for it. A driver may retry what its provider
    documents as safe (an idempotency key) with `retryTool` of `@leyyo/util-retry`.
 6. **Errors of the platform go through the driver** (2026-11-21): `mapError` returns the
    package's own classes and a `DeveloperError` as they are, asks `errorClassOf` for anything
@@ -207,7 +207,7 @@ metrics and mapped errors. Decided 2026-11-21.
     SMTP (`sg-smtp.koomessage.7k2k1.cn`), and Simple Message Notification only mails the
     subscribers of a topic. No package; SMTP reaches it, as it reaches any cloud with SMTP (the
     README of `@leyyo/email-smtp`). The clouds without a send API (Huawei, IBM, DigitalOcean,
-    Hetzner, OVHcloud, Akamai) are `np` items of `docs/todo.md` ("Future providers").
+    Hetzner, OVHcloud, Akamai) are `np` items of `docs/todo.md` of leyyo/common-mono ("Future providers").
 22. **Scaleway Transactional Email over `HttpClient`** (2026-11-21): `POST
 /transactional-email/v1alpha1/regions/{region}/emails` with the secret key in `X-Auth-Token`
     (`fr-par`, its only region). The reply-to address goes as a `Reply-To` header in
