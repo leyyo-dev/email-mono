@@ -28,8 +28,8 @@ const MESSAGE: EmailMessage = {
   text: 'Your bike waits at the branch.',
 };
 
-describe('[5.1] errors of the library', () => {
-  test('[5.1.1] statuses and socket codes come out as the classes, the original as the cause', async () => {
+describe('errors of the library', () => {
+  test('[email-t74] statuses and socket codes come out as the classes, the original as the cause', async () => {
     const email = FakeEmail.create().configure({}).attach();
     await email.connect();
     const cases: [{ status?: number; code?: string }, EmailErrorClass][] = [
@@ -55,7 +55,7 @@ describe('[5.1] errors of the library', () => {
     }
   });
 
-  test('[5.1.2] an error of the platform comes out as it is', async () => {
+  test('[email-t75] an error of the platform comes out as it is', async () => {
     const email = FakeEmail.create().configure({}).attach();
     await email.connect();
     const own = new EmailQuotaError({ connection: 'main', op: 'send' });
@@ -63,7 +63,7 @@ describe('[5.1] errors of the library', () => {
     assert.equal(await testTool.rejectionOf(email.send(MESSAGE)), own);
   });
 
-  test('[5.1.3] another error of the platform goes through the driver; unmapped, it comes out as it is', async () => {
+  test('[email-t76] another error of the platform goes through the driver; unmapped, it comes out as it is', async () => {
     const email = FakeEmail.create().configure({}).attach();
     await email.connect();
     // An error of HttpClient of @leyyo/http is an error of the platform with the status.
@@ -78,8 +78,8 @@ describe('[5.1] errors of the library', () => {
   });
 });
 
-describe('[5.2] the call limit', () => {
-  test('[5.2.1] a send that outlasts callTimeoutMs fails with EmailTimeoutError and its signal aborts', async () => {
+describe('the call limit', () => {
+  test('[email-t77] a send that outlasts callTimeoutMs fails with EmailTimeoutError and its signal aborts', async () => {
     vi.useFakeTimers();
     const email = FakeEmail.create().configure({ callTimeoutMs: 500 }).attach();
     await email.connect();
@@ -92,7 +92,7 @@ describe('[5.2] the call limit', () => {
     assert.equal(email.native.signals[0]?.aborted, true);
   });
 
-  test('[5.2.2] the default limit is a minute; 0 turns it off', async () => {
+  test('[email-t78] the default limit is a minute; 0 turns it off', async () => {
     vi.useFakeTimers();
     assert.equal(EMAIL_CALL_TIMEOUT_MS, 60_000);
     const email = FakeEmail.create().configure({ callTimeoutMs: 0 }).attach();
@@ -108,7 +108,7 @@ describe('[5.2] the call limit', () => {
     assert.equal(email.native.signals[0]?.aborted, false);
   });
 
-  test('[5.2.3] a send within the limit leaves its signal alone', async () => {
+  test('[email-t79] a send within the limit leaves its signal alone', async () => {
     const email = FakeEmail.create().configure({}).attach();
     await email.connect();
     testMatch.same(await email.send(MESSAGE), {
@@ -119,8 +119,8 @@ describe('[5.2] the call limit', () => {
   });
 });
 
-describe('[5.3] lifecycle', () => {
-  test('[5.3.1] native before connect is a developer error; send fails as unavailable', async () => {
+describe('lifecycle', () => {
+  test('[email-t80] native before connect is a developer error; send fails as unavailable', async () => {
     const email = FakeEmail.create().configure({}).attach();
     assert.equal(
       testTool.codeOf(() => email.native),
@@ -130,7 +130,7 @@ describe('[5.3] lifecycle', () => {
     await assert.rejects(email.ping(), EmailUnavailableError);
   });
 
-  test('[5.3.2] ping asks the driver; close closes the client once', async () => {
+  test('[email-t81] ping asks the driver; close closes the client once', async () => {
     const email = FakeEmail.create().configure({}).attach();
     await email.connect();
     const client = email.native;
@@ -142,7 +142,7 @@ describe('[5.3] lifecycle', () => {
     assert.equal(email.isConnected, false);
   });
 
-  test('[5.3.3] the static configure and named start the chain', () => {
+  test('[email-t82] the static configure and named start the chain', () => {
     const main = FakeEmail.configure({}).attach();
     const alerts = FakeEmail.named('alerts').configure({}).attach();
     assert.equal(emails.get(), main);

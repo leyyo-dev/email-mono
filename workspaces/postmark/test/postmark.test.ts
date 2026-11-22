@@ -70,8 +70,8 @@ const TEMPLATED: EmailMessage = {
   template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] checks the token at connect, posts the message and answers MessageID', async () => {
+describe('the request', () => {
+  test('[email-t159] checks the token at connect, posts the message and answers MessageID', async () => {
     const email = await connected('receipts');
     const sent = await email.send(MESSAGE);
     assert.equal(sent.messageId, 'pm-1');
@@ -112,7 +112,7 @@ describe('[3.1] the request', () => {
     });
   });
 
-  test('[3.1.2] ping reads the server; a refused token stops the connect', async () => {
+  test('[email-t160] ping reads the server; a refused token stops the connect', async () => {
     const email = await connected();
     await email.ping();
     testMatch.like(api.requests().at(-1), { method: 'GET', path: '/server' });
@@ -123,7 +123,7 @@ describe('[3.1] the request', () => {
     await assert.rejects(wrong.connect(), EmailAuthenticationError);
   });
 
-  test('[3.1.3] no to never reaches Postmark; a 200 with an error code fails by its code', async () => {
+  test('[email-t161] no to never reaches Postmark; a 200 with an error code fails by its code', async () => {
     const email = await connected();
     const e = await testTool.rejectionOf(
       email.send({ to: [], cc: 'audit@velo.example', subject: 'Hi', text: 'Hello' }),
@@ -137,7 +137,7 @@ describe('[3.1] the request', () => {
     await assert.rejects(email.send(message), EmailProviderError);
   });
 
-  test('[3.1.4] a template goes to /email/withTemplate by alias or numeric id; a subject is refused', async () => {
+  test('[email-t162] a template goes to /email/withTemplate by alias or numeric id; a subject is refused', async () => {
     const email = await connected();
     await email.send(TEMPLATED);
     let request = api.requests().at(-1);
@@ -161,8 +161,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test('[3.2.1] the error codes of Postmark first, then the status', async () => {
+describe('errors', () => {
+  test('[email-t163] the error codes of Postmark first, then the status', async () => {
     const email = await connected();
     const cases: [number, unknown, EmailErrorClass][] = [
       [401, { ErrorCode: 10 }, EmailAuthenticationError],
@@ -185,7 +185,7 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] a server nothing listens on stops the connect as unavailable', async () => {
+  test('[email-t164] a server nothing listens on stops the connect as unavailable', async () => {
     attachFetch();
     const email = EmailPostmark.configure({
       serverToken: 't',
@@ -195,8 +195,8 @@ describe('[3.2] errors', () => {
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config and the default address', () => {
+describe('package', () => {
+  test('[email-t165] the config and the default address', () => {
     assert.equal(EMAIL_POSTMARK_CONFIG, 'leyyo.email.postmark.EmailPostmarkConfig');
     assert.equal(EMAIL_POSTMARK_BASE_URL, 'https://api.postmarkapp.com');
     assert.equal(typeof EmailPostmarkConfig, 'function');

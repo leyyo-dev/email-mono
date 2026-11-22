@@ -76,8 +76,8 @@ const MESSAGE: EmailMessage = {
   tags: ['rental'],
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] takes a token of @leyyo/cloud-gcp for the mailbox at connect and sends the MIME in raw', async () => {
+describe('the request', () => {
+  test('[email-t120] takes a token of @leyyo/cloud-gcp for the mailbox at connect and sends the MIME in raw', async () => {
     const authsBefore = google.auths.length;
     const sendsBefore = gmail.requests().length;
     const email = await connected();
@@ -124,7 +124,7 @@ describe('[3.1] the request', () => {
     ]);
   });
 
-  test('[3.1.2] one token per mailbox, kept; another sender gets its own', async () => {
+  test('[email-t121] one token per mailbox, kept; another sender gets its own', async () => {
     const before = google.auths.length;
     const email = await connected();
     await email.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hello' });
@@ -145,7 +145,7 @@ describe('[3.1] the request', () => {
     assert.equal(b?.headers.authorization, a.headers.authorization);
   });
 
-  test('[3.1.3] an answer without an id is a provider error', async () => {
+  test('[email-t122] an answer without an id is a provider error', async () => {
     const email = await connected();
     gmail.next.push({ body: {} });
     await assert.rejects(
@@ -154,7 +154,7 @@ describe('[3.1] the request', () => {
     );
   });
 
-  test('[3.1.4] without a from, nothing is asked at connect; the sender takes its token', async () => {
+  test('[email-t123] without a from, nothing is asked at connect; the sender takes its token', async () => {
     const before = google.auths.length;
     const email = await connected({ from: undefined });
     assert.equal(google.auths.length, before);
@@ -169,8 +169,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test('[3.2.1] the reason of Gmail first, then its status, then the HTTP status', async () => {
+describe('errors', () => {
+  test('[email-t124] the reason of Gmail first, then its status, then the HTTP status', async () => {
     const email = await connected();
     const cases: [number, string, string | undefined, EmailErrorClass][] = [
       [400, 'failedPrecondition', 'FAILED_PRECONDITION', EmailRejectedError],
@@ -194,7 +194,7 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] a token Google refuses is an authentication error, at connect or send', async () => {
+  test('[email-t125] a token Google refuses is an authentication error, at connect or send', async () => {
     attachFetch();
     google.next.push({ status: 401, error: 'unauthorized_client' });
     const email = EmailGmail.named('refused').configure(optionsOf()).attach();
@@ -209,7 +209,7 @@ describe('[3.2] errors', () => {
     assert.ok(send instanceof EmailAuthenticationError, String(send));
   });
 
-  test('[3.2.3] a token endpoint that cannot be reached, or one that never answers', async () => {
+  test('[email-t126] a token endpoint that cannot be reached, or one that never answers', async () => {
     attachFetch();
     google.next.push('down');
     const down = EmailGmail.named('down').configure(optionsOf()).attach();
@@ -221,7 +221,7 @@ describe('[3.2] errors', () => {
     await assert.rejects(slow.connect(), EmailTimeoutError);
   });
 
-  test('[3.2.4] credentials that are no JSON object are a developer error', async () => {
+  test('[email-t127] credentials that are no JSON object are a developer error', async () => {
     attachFetch();
     const email = EmailGmail.configure(optionsOf({ credentialsJson: 'not-a-key' })).attach();
     const e = await testTool.rejectionOf(email.connect());
@@ -232,14 +232,14 @@ describe('[3.2] errors', () => {
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config and the default addresses', () => {
+describe('package', () => {
+  test('[email-t128] the config and the default addresses', () => {
     assert.equal(EMAIL_GMAIL_CONFIG, 'leyyo.email.gmail.EmailGmailConfig');
     assert.equal(EMAIL_GMAIL_API_URL, 'https://gmail.googleapis.com/gmail/v1/');
     assert.equal(EMAIL_GMAIL_SCOPE, 'https://www.googleapis.com/auth/gmail.send');
   });
 
-  test('[3.3.2] the main connection reads EMAIL_GMAIL_*, the key JSON of @leyyo/cloud-gcp', async () => {
+  test('[email-t129] the main connection reads EMAIL_GMAIL_*, the key JSON of @leyyo/cloud-gcp', async () => {
     vi.stubEnv('EMAIL_GMAIL_CREDENTIALS_JSON', KEY_JSON);
     vi.stubEnv('EMAIL_GMAIL_API_URL', gmail.url());
     vi.stubEnv('EMAIL_GMAIL_FROM', 'noreply@velo.example');
@@ -256,7 +256,7 @@ describe('[3.3] package', () => {
     assert.equal(email.isConnected, true);
   });
 
-  test('[3.3.3] the credentials and the addresses are sealed', () => {
+  test('[email-t130] the credentials and the addresses are sealed', () => {
     const sealed = registry
       .decoratorsOf(EmailGmailConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)

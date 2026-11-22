@@ -72,8 +72,8 @@ const TEMPLATED: EmailMessage = {
   template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] posts a transmission with the key and answers results.id', async () => {
+describe('the request', () => {
+  test('[email-t203] posts a transmission with the key and answers results.id', async () => {
     const before = api.requests().length;
     const email = await connected();
     const sent = await email.send(MESSAGE);
@@ -125,7 +125,7 @@ describe('[3.1] the request', () => {
     });
   });
 
-  test('[3.1.2] no to never reaches SparkPost; no accepted recipient is a rejection', async () => {
+  test('[email-t204] no to never reaches SparkPost; no accepted recipient is a rejection', async () => {
     const email = await connected();
     const before = api.requests().length;
     const e = await testTool.rejectionOf(
@@ -141,7 +141,7 @@ describe('[3.1] the request', () => {
     await assert.rejects(email.send(message), EmailProviderError);
   });
 
-  test('[3.1.3] a stored template: template_id, substitution_data, the rest in override', async () => {
+  test('[email-t205] a stored template: template_id, substitution_data, the rest in override', async () => {
     const email = await connected();
     await email.send({
       ...TEMPLATED,
@@ -169,8 +169,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test('[3.2.1] the codes of SparkPost first, then the status', async () => {
+describe('errors', () => {
+  test('[email-t206] the codes of SparkPost first, then the status', async () => {
     const email = await connected();
     const cases: [number, unknown, EmailErrorClass][] = [
       [401, { errors: [{ message: 'Unauthorized.' }] }, EmailAuthenticationError],
@@ -191,7 +191,7 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] a server nothing listens on is unavailable', async () => {
+  test('[email-t207] a server nothing listens on is unavailable', async () => {
     attachFetch();
     const email = EmailSparkpost.configure({ apiKey: 'k', baseUrl: 'http://127.0.0.1:9' }).attach();
     await email.connect();
@@ -207,8 +207,8 @@ describe('[3.2] errors', () => {
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config and the default addresses', () => {
+describe('package', () => {
+  test('[email-t208] the config and the default addresses', () => {
     assert.equal(EMAIL_SPARKPOST_CONFIG, 'leyyo.email.sparkpost.EmailSparkpostConfig');
     assert.equal(EMAIL_SPARKPOST_BASE_URL, 'https://api.sparkpost.com');
     assert.equal(EMAIL_SPARKPOST_EU_BASE_URL, 'https://api.eu.sparkpost.com');

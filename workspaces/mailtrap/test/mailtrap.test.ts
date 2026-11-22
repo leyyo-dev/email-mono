@@ -67,8 +67,8 @@ const TEMPLATED: EmailMessage = {
   template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] posts the message with the token and answers the first message id', async () => {
+describe('the request', () => {
+  test('[email-t144] posts the message with the token and answers the first message id', async () => {
     const before = api.requests().length;
     const email = await connected();
     const sent = await email.send(MESSAGE);
@@ -107,7 +107,7 @@ describe('[3.1] the request', () => {
     });
   });
 
-  test('[3.1.2] an inbox sends to the sandbox path', async () => {
+  test('[email-t145] an inbox sends to the sandbox path', async () => {
     const email = await connected(2804);
     await email.send({ to: 'zofia.wojcik@mail.example', subject: 'Hi', text: 'Hello' });
     const request = api.requests().at(-1);
@@ -115,7 +115,7 @@ describe('[3.1] the request', () => {
     assert.equal(request.path, '/api/send/2804');
   });
 
-  test('[3.1.3] a message without to never reaches Mailtrap; an answer without ids fails', async () => {
+  test('[email-t146] a message without to never reaches Mailtrap; an answer without ids fails', async () => {
     const email = await connected();
     const before = api.requests().length;
     const e = await testTool.rejectionOf(
@@ -131,7 +131,7 @@ describe('[3.1] the request', () => {
     );
   });
 
-  test('[3.1.4] a template goes as template_uuid and template_variables, without a category or a subject', async () => {
+  test('[email-t147] a template goes as template_uuid and template_variables, without a category or a subject', async () => {
     const email = await connected();
     const uuid = '3d1f2c6e-6a0b-4f3e-9d6e-2f7c8b9a0e1d';
     await email.send({
@@ -151,8 +151,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test('[3.2.1] the status maps', async () => {
+describe('errors', () => {
+  test('[email-t148] the status maps', async () => {
     const email = await connected();
     const cases: [number, EmailErrorClass][] = [
       [400, EmailRejectedError],
@@ -170,7 +170,7 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] a server nothing listens on is unavailable', async () => {
+  test('[email-t149] a server nothing listens on is unavailable', async () => {
     attachFetch();
     const email = EmailMailtrap.configure({
       apiToken: 't',
@@ -189,8 +189,8 @@ describe('[3.2] errors', () => {
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config and the default addresses', () => {
+describe('package', () => {
+  test('[email-t150] the config and the default addresses', () => {
     assert.equal(EMAIL_MAILTRAP_CONFIG, 'leyyo.email.mailtrap.EmailMailtrapConfig');
     assert.equal(EMAIL_MAILTRAP_BASE_URL, 'https://send.api.mailtrap.io');
     assert.equal(EMAIL_MAILTRAP_SANDBOX_URL, 'https://sandbox.api.mailtrap.io');

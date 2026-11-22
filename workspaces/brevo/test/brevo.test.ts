@@ -66,8 +66,8 @@ const TEMPLATED: EmailMessage = {
   template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] checks the key at connect, posts the message and answers messageId', async () => {
+describe('the request', () => {
+  test('[email-t104] checks the key at connect, posts the message and answers messageId', async () => {
     const email = await connected();
     const sent = await email.send(MESSAGE);
     assert.equal(sent.messageId, '<br-1@smtp-relay.mailin.fr>');
@@ -100,7 +100,7 @@ describe('[3.1] the request', () => {
     });
   });
 
-  test('[3.1.2] ping reads the account; a refused key stops the connect', async () => {
+  test('[email-t105] ping reads the account; a refused key stops the connect', async () => {
     const email = await connected();
     await email.ping();
     testMatch.like(api.requests().at(-1), { method: 'GET', path: '/v3/account' });
@@ -111,7 +111,7 @@ describe('[3.1] the request', () => {
     await assert.rejects(wrong.connect(), EmailAuthenticationError);
   });
 
-  test('[3.1.3] a message without to never reaches Brevo; an answer without an id fails', async () => {
+  test('[email-t106] a message without to never reaches Brevo; an answer without an id fails', async () => {
     const email = await connected();
     const before = api.requests().length;
     const e = await testTool.rejectionOf(
@@ -127,7 +127,7 @@ describe('[3.1] the request', () => {
     );
   });
 
-  test('[3.1.4] a template goes as a numeric templateId and params; another id is refused', async () => {
+  test('[email-t107] a template goes as a numeric templateId and params; another id is refused', async () => {
     const email = await connected();
     await email.send({ ...TEMPLATED, template: { id: '17', data: { name: 'Zofia' } } });
     const body = api.requests().at(-1)?.body as Record<string, unknown>;
@@ -142,8 +142,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test('[3.2.1] the codes of Brevo first, then the status', async () => {
+describe('errors', () => {
+  test('[email-t108] the codes of Brevo first, then the status', async () => {
     const email = await connected();
     const cases: [number, unknown, EmailErrorClass][] = [
       [401, { code: 'unauthorized' }, EmailAuthenticationError],
@@ -165,15 +165,15 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] a server nothing listens on stops the connect as unavailable', async () => {
+  test('[email-t109] a server nothing listens on stops the connect as unavailable', async () => {
     attachFetch();
     const email = EmailBrevo.configure({ apiKey: 'k', baseUrl: 'http://127.0.0.1:9' }).attach();
     await assert.rejects(email.connect(), EmailUnavailableError);
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config and the default address', () => {
+describe('package', () => {
+  test('[email-t110] the config and the default address', () => {
     assert.equal(EMAIL_BREVO_CONFIG, 'leyyo.email.brevo.EmailBrevoConfig');
     assert.equal(EMAIL_BREVO_BASE_URL, 'https://api.brevo.com');
     assert.equal(typeof EmailBrevoConfig, 'function');

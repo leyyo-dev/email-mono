@@ -5,16 +5,16 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 import { emails } from '@leyyo/email';
 import { EmailMemory } from '@leyyo/email/testing';
 
-// The hooks of the area and of one connection are in the contract suite (contract.test.ts, [9.7]
-// and [9.8]); this is what an e-mail connection reports.
+// The hooks of the area and of one connection are in the contract suite (contract.test.ts);
+// this is what an e-mail connection reports.
 
 afterEach(() => {
   emails.$testReset();
   sourceHooks.$testReset();
 });
 
-describe('[10.1] hooks (docs/hooks.md)', () => {
-  test('[10.1.1] a hook object and a transport get opened and closed', async () => {
+describe('hooks (docs/hooks.md)', () => {
+  test('[email-t86] a hook object and a transport get opened and closed', async () => {
     const opened: SourceOpened[] = [];
     const transport = testTool.transport();
     emails.hook({ opened: (e) => void opened.push(e) });

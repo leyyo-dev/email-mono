@@ -32,8 +32,8 @@ function render(infra: RecordingInfra): string {
   return [...values].map(([key, value]) => `${key} ${String(value)}`).join('\n');
 }
 
-describe('[11.1] metrics', () => {
-  test('[11.1.1] sends are counted by outcome and timed, labelled by connection only', async () => {
+describe('metrics', () => {
+  test('[email-t90] sends are counted by outcome and timed, labelled by connection only', async () => {
     config.load({ sources: [testTool.source()] });
     const infra = testTool.infra();
     const email = EmailMemory.create().configure({ from: 'noreply@velo.example' }).attach();

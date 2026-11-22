@@ -68,8 +68,8 @@ const TEMPLATED: EmailMessage = {
   template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] posts one message with Basic auth and answers the MessageUUID of To', async () => {
+describe('the request', () => {
+  test('[email-t138] posts one message with Basic auth and answers the MessageUUID of To', async () => {
     const before = api.requests().length;
     const email = await connected(true);
     const sent = await email.send(MESSAGE);
@@ -130,7 +130,7 @@ describe('[3.1] the request', () => {
     });
   });
 
-  test('[3.1.2] no to never reaches Mailjet; a 200 that is no success fails by its status', async () => {
+  test('[email-t139] no to never reaches Mailjet; a 200 that is no success fails by its status', async () => {
     const email = await connected();
     const before = api.requests().length;
     const e = await testTool.rejectionOf(
@@ -146,7 +146,7 @@ describe('[3.1] the request', () => {
     await assert.rejects(email.send(message), EmailProviderError);
   });
 
-  test('[3.1.3] a template goes as a numeric TemplateID with its language and Variables', async () => {
+  test('[email-t140] a template goes as a numeric TemplateID with its language and Variables', async () => {
     const email = await connected();
     await email.send({
       ...TEMPLATED,
@@ -170,8 +170,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test('[3.2.1] the status of the message first, then the status of the answer', async () => {
+describe('errors', () => {
+  test('[email-t141] the status of the message first, then the status of the answer', async () => {
     const email = await connected();
     const cases: [number, unknown, EmailErrorClass][] = [
       [
@@ -194,7 +194,7 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] a server nothing listens on is unavailable', async () => {
+  test('[email-t142] a server nothing listens on is unavailable', async () => {
     attachFetch();
     const email = EmailMailjet.configure({
       apiKey: 'k',
@@ -214,8 +214,8 @@ describe('[3.2] errors', () => {
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config and the default address', () => {
+describe('package', () => {
+  test('[email-t143] the config and the default address', () => {
     assert.equal(EMAIL_MAILJET_CONFIG, 'leyyo.email.mailjet.EmailMailjetConfig');
     assert.equal(EMAIL_MAILJET_BASE_URL, 'https://api.mailjet.com');
     assert.equal(typeof EmailMailjetConfig, 'function');

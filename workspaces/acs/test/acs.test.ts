@@ -87,8 +87,8 @@ const MESSAGE: EmailMessage = {
   tags: ['rental'],
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] signs emails:send with the access key and answers the operation id', async () => {
+describe('the request', () => {
+  test('[email-t24] signs emails:send with the access key and answers the operation id', async () => {
     const before = api.requests().length;
     const email = await connected({ userEngagementTrackingDisabled: true });
     // No call at connect.
@@ -136,7 +136,7 @@ describe('[3.1] the request', () => {
     });
   });
 
-  test('[3.1.2] with Entra ID: a token of @leyyo/cloud-azure at connect, sent as a bearer token', async () => {
+  test('[email-t25] with Entra ID: a token of @leyyo/cloud-azure at connect, sent as a bearer token', async () => {
     attachFetch();
     const tokensBefore = login.delivered;
     const email = EmailAcs.configure(entraOf()).attach();
@@ -160,7 +160,7 @@ describe('[3.1] the request', () => {
     });
   });
 
-  test('[3.1.3] more than 50 recipients or 7.5 MB of files never reach ACS', async () => {
+  test('[email-t26] more than 50 recipients or 7.5 MB of files never reach ACS', async () => {
     const email = await connected();
     const before = api.requests().length;
     const many = Array.from(
@@ -187,7 +187,7 @@ describe('[3.1] the request', () => {
     assert.equal(api.requests().length, before);
   });
 
-  test('[3.1.4] the id from Operation-Location without a body; neither is a provider error', async () => {
+  test('[email-t27] the id from Operation-Location without a body; neither is a provider error', async () => {
     const email = await connected();
     api.next.push(
       {
@@ -207,8 +207,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test("[3.2.1] ACS's codes first, then the status", async () => {
+describe('errors', () => {
+  test("[email-t28] ACS's codes first, then the status", async () => {
     const email = await connected();
     const cases: [number, string, EmailErrorClass][] = [
       [401, 'Denied', EmailAuthenticationError],
@@ -228,7 +228,7 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] a server nothing listens on, a send that runs out of time', async () => {
+  test('[email-t29] a server nothing listens on, a send that runs out of time', async () => {
     attachFetch();
     const down = EmailAcs.named('down')
       .configure({
@@ -249,7 +249,7 @@ describe('[3.2] errors', () => {
     );
   });
 
-  test('[3.2.3] Entra ID refusing the client stops the connect', async () => {
+  test('[email-t30] Entra ID refusing the client stops the connect', async () => {
     attachFetch();
     login.next.push('refuse');
     const email = EmailAcs.named('refused').configure(entraOf()).attach();
@@ -257,7 +257,7 @@ describe('[3.2] errors', () => {
     assert.ok(e instanceof EmailAuthenticationError, String(e));
   });
 
-  test('[3.2.4] no connection string nor endpoint, or a tenant that is no id, is a developer error', async () => {
+  test('[email-t31] no connection string nor endpoint, or a tenant that is no id, is a developer error', async () => {
     attachFetch();
     const none = EmailAcs.named('none').configure({ from: 'noreply@velo.example' }).attach();
     const missing = await testTool.rejectionOf(none.connect());
@@ -276,8 +276,8 @@ describe('[3.2] errors', () => {
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config and the defaults', () => {
+describe('package', () => {
+  test('[email-t32] the config and the defaults', () => {
     assert.equal(EMAIL_ACS_CONFIG, 'leyyo.email.acs.EmailAcsConfig');
     assert.equal(EMAIL_ACS_API_VERSION, '2025-09-01');
     assert.equal(EMAIL_ACS_SCOPE, 'https://communication.azure.com/.default');
@@ -285,7 +285,7 @@ describe('[3.3] package', () => {
     assert.equal(EMAIL_ACS_MAX_ATTACHMENT_BYTES, 7.5 * 1024 * 1024);
   });
 
-  test('[3.3.2] the main connection reads EMAIL_ACS_*', () => {
+  test('[email-t33] the main connection reads EMAIL_ACS_*', () => {
     vi.stubEnv(
       'EMAIL_ACS_CONNECTION_STRING',
       connectionStringOf('https://velo.communication.azure.example'),
@@ -302,7 +302,7 @@ describe('[3.3] package', () => {
     });
   });
 
-  test('[3.3.3] the credentials, the addresses and the version are sealed', () => {
+  test('[email-t34] the credentials, the addresses and the version are sealed', () => {
     const sealed = registry
       .decoratorsOf(EmailAcsConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
@@ -323,7 +323,7 @@ describe('[3.3] package', () => {
     ]);
   });
 
-  test('[3.3.4] the signature equals the one of the official Azure SDK', async () => {
+  test('[email-t35] the signature equals the one of the official Azure SDK', async () => {
     // A fixed vector made with the access-key policy of the Azure SDK for JavaScript
     // (createCommunicationAccessKeyCredentialPolicy of @azure/communication-common 2.5.0, with
     // @azure/core-rest-pipeline 1.25.1) for a POST of emails:send at 2023-11-14T22:13:20Z. The
@@ -354,7 +354,7 @@ describe('[3.3] package', () => {
     });
   });
 
-  test('[3.3.5] plain http to another host is a developer error', async () => {
+  test('[email-t36] plain http to another host is a developer error', async () => {
     attachFetch();
     const email = EmailAcs.named('insecure')
       .configure({
@@ -369,7 +369,7 @@ describe('[3.3] package', () => {
     );
   });
 
-  test('[3.3.6] a connection string with Entra ID options is a developer error', async () => {
+  test('[email-t37] a connection string with Entra ID options is a developer error', async () => {
     attachFetch();
     const both = EmailAcs.named('both')
       .configure({
@@ -384,7 +384,7 @@ describe('[3.3] package', () => {
     );
   });
 
-  test('[3.3.7] without an app secret the Entra ID options of @leyyo/cloud-azure go to the credential', async () => {
+  test('[email-t38] without an app secret the Entra ID options of @leyyo/cloud-azure go to the credential', async () => {
     attachFetch();
     vi.stubEnv('EMAIL_ACS_ENDPOINT', api.url());
     vi.stubEnv('EMAIL_ACS_MANAGED_IDENTITY_CLIENT_ID', 'mail-identity');

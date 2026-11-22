@@ -19,8 +19,8 @@ afterAll(() => {
   config.$testReset();
 });
 
-describe.skipIf(!isSet)('[4.1] live', () => {
-  test('[4.1.1] sends one message through Postbox and answers its id', async () => {
+describe.skipIf(!isSet)('live', () => {
+  test('[email-t221] sends one message through Postbox and answers its id', async () => {
     const email = EmailYandex.configure(EMAIL_YANDEX_CONFIG).attach();
     config.load({ sources: [envSource()] });
     await email.connect();

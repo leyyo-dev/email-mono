@@ -21,8 +21,8 @@ afterAll(() => {
   config.$testReset();
 });
 
-describe.skipIf(!isSet)('[4.1] live', () => {
-  test('[4.1.1] sends one message through Tencent Cloud SES and answers its id', async () => {
+describe.skipIf(!isSet)('live', () => {
+  test('[email-t209] sends one message through Tencent Cloud SES and answers its id', async () => {
     const email = EmailTencent.configure(EMAIL_TENCENT_CONFIG).attach();
     config.load({ sources: [envSource()] });
     await email.connect();
@@ -44,7 +44,7 @@ describe.skipIf(!isSet)('[4.1] live', () => {
   }, 60_000);
 
   test.skipIf(env['testTemplateId'] === undefined)(
-    '[4.1.2] sends one message with a template of the account',
+    '[email-t210] sends one message with a template of the account',
     async () => {
       const email = EmailTencent.configure(EMAIL_TENCENT_CONFIG).attach();
       config.load({ sources: [envSource()] });

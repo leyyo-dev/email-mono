@@ -84,8 +84,8 @@ const MESSAGE: EmailMessage = {
   tags: ['rental', 'receipt'],
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] takes a token of @leyyo/cloud-azure at connect and sends with it', async () => {
+describe('the request', () => {
+  test('[email-t53] takes a token of @leyyo/cloud-azure at connect and sends with it', async () => {
     const tokensBefore = login.delivered;
     const sendsBefore = graph.requests().length;
     const email = await connected();
@@ -149,7 +149,7 @@ describe('[3.1] the request', () => {
     });
   });
 
-  test('[3.1.2] one token for every send; the sender is the mailbox of the URL', async () => {
+  test('[email-t54] one token for every send; the sender is the mailbox of the URL', async () => {
     const tokensBefore = login.delivered;
     const sendsBefore = graph.requests().length;
     const email = await connected({ saveToSentItems: true });
@@ -180,7 +180,7 @@ describe('[3.1] the request', () => {
     assert.equal(other.headers.authorization, text?.headers.authorization);
   });
 
-  test('[3.1.3] a header other than X-... or files above the limit never reach Graph', async () => {
+  test('[email-t55] a header other than X-... or files above the limit never reach Graph', async () => {
     const email = await connected();
     const before = graph.requests().length;
     const message = { to: 'ada@mail.example', subject: 'Hi', text: 'Hello' };
@@ -204,7 +204,7 @@ describe('[3.1] the request', () => {
     assert.equal(graph.requests().length, before);
   });
 
-  test('[3.1.4] a 202 without a request id is a provider error', async () => {
+  test('[email-t56] a 202 without a request id is a provider error', async () => {
     const email = await connected();
     graph.next.push({ status: 202 });
     await assert.rejects(
@@ -214,8 +214,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test('[3.2.1] the error codes of Graph first, then the status', async () => {
+describe('errors', () => {
+  test('[email-t57] the error codes of Graph first, then the status', async () => {
     const email = await connected();
     const cases: [number, string, EmailErrorClass][] = [
       [403, 'ErrorAccessDenied', EmailAuthenticationError],
@@ -242,7 +242,7 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] a token Entra ID refuses, or no credential at all, stops the connect as an authentication error', async () => {
+  test('[email-t58] a token Entra ID refuses, or no credential at all, stops the connect as an authentication error', async () => {
     attachFetch();
     for (const [index, answer] of (['refuse', 'no-credential'] as const).entries()) {
       login.next.push(answer);
@@ -255,7 +255,7 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.3] a sign-in server that cannot be reached, or one that never answers', async () => {
+  test('[email-t59] a sign-in server that cannot be reached, or one that never answers', async () => {
     attachFetch();
     login.next.push('down');
     const down = EmailAzure.named('down').configure(optionsOf()).attach();
@@ -267,7 +267,7 @@ describe('[3.2] errors', () => {
     await assert.rejects(slow.connect(), EmailTimeoutError);
   });
 
-  test('[3.2.4] a tenant that is no id or domain is a developer error', async () => {
+  test('[email-t60] a tenant that is no id or domain is a developer error', async () => {
     attachFetch();
     const email = EmailAzure.configure(optionsOf({ tenantId: '../common' })).attach();
     const e = await testTool.rejectionOf(email.connect());
@@ -278,15 +278,15 @@ describe('[3.2] errors', () => {
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config and the default addresses', () => {
+describe('package', () => {
+  test('[email-t61] the config and the default addresses', () => {
     assert.equal(EMAIL_AZURE_CONFIG, 'leyyo.email.azure.EmailAzureConfig');
     assert.equal(EMAIL_AZURE_GRAPH_URL, 'https://graph.microsoft.com/v1.0/');
     assert.equal(EMAIL_AZURE_SCOPE, 'https://graph.microsoft.com/.default');
     assert.equal(EMAIL_AZURE_MAX_ATTACHMENT_BYTES, 3 * 1024 * 1024);
   });
 
-  test('[3.3.2] the main connection reads EMAIL_AZURE_*', () => {
+  test('[email-t62] the main connection reads EMAIL_AZURE_*', () => {
     vi.stubEnv('EMAIL_AZURE_TENANT_ID', TENANT_ID);
     vi.stubEnv('EMAIL_AZURE_CLIENT_ID', 'client-1');
     vi.stubEnv('EMAIL_AZURE_CLIENT_SECRET', 'secret-1');
@@ -306,7 +306,7 @@ describe('[3.3] package', () => {
     });
   });
 
-  test('[3.3.3] the connection fields are sealed; the sender and the limits are not', () => {
+  test('[email-t63] the connection fields are sealed; the sender and the limits are not', () => {
     const sealed = registry
       .decoratorsOf(EmailAzureConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
@@ -326,7 +326,7 @@ describe('[3.3] package', () => {
     ]);
   });
 
-  test('[3.3.4] the Entra ID fields of @leyyo/cloud-azure: a managed identity, a national cloud', async () => {
+  test('[email-t64] the Entra ID fields of @leyyo/cloud-azure: a managed identity, a national cloud', async () => {
     vi.stubEnv('EMAIL_AZURE_MANAGED_IDENTITY_CLIENT_ID', 'mail-identity');
     vi.stubEnv('EMAIL_AZURE_AUTHORITY_HOST', 'https://login.microsoftonline.us');
     vi.stubEnv('EMAIL_AZURE_GRAPH_URL', graph.url());

@@ -25,8 +25,8 @@ async function memory(name = 'main'): Promise<EmailMemory> {
   return email;
 }
 
-describe('[4.1] the message drivers get', () => {
-  test('[4.1.1] every recipient becomes a checked mailbox, its domain in lower case', async () => {
+describe('the message drivers get', () => {
+  test('[email-t95] every recipient becomes a checked mailbox, its domain in lower case', async () => {
     const email = await memory();
     const defne = person('defne-yildirim');
     await email.send({
@@ -78,7 +78,7 @@ describe('[4.1] the message drivers get', () => {
     testMatch.same(sent.tags, []);
   });
 
-  test('[4.1.2] a quote or a backslash in a name is escaped in the formatted mailbox', async () => {
+  test('[email-t96] a quote or a backslash in a name is escaped in the formatted mailbox', async () => {
     const email = await memory();
     await email.send({
       to: { address: 'ada@mail.example', name: 'Ada "The Countess" \\ Lovelace' },
@@ -91,7 +91,7 @@ describe('[4.1] the message drivers get', () => {
     );
   });
 
-  test('[4.1.3] the message sender wins over the connection, and replyTo is kept', async () => {
+  test('[email-t97] the message sender wins over the connection, and replyTo is kept', async () => {
     const email = await memory();
     const lars = person('lars-ostergaard');
     await email.send({
@@ -109,7 +109,7 @@ describe('[4.1] the message drivers get', () => {
     assert.equal(sent.text, undefined);
   });
 
-  test('[4.1.4] text content of an attachment becomes UTF-8 bytes; a recipient twice is one', async () => {
+  test('[email-t98] text content of an attachment becomes UTF-8 bytes; a recipient twice is one', async () => {
     const email = await memory();
     await email.send({
       to: 'ada@mail.example',
@@ -128,7 +128,7 @@ describe('[4.1] the message drivers get', () => {
     testMatch.same(sent.tags, ['invoice']);
   });
 
-  test('[4.1.5] a template message keeps its id and data, without a body; the subject is optional', async () => {
+  test('[email-t99] a template message keeps its id and data, without a body; the subject is optional', async () => {
     const email = await memory();
     const data = { name: 'Ada', rental: { id: 'R-1001', bikes: 2 } };
     await email.send({ to: 'ada@mail.example', template: { id: '  welcome  ', data } });
@@ -149,8 +149,8 @@ describe('[4.1] the message drivers get', () => {
   });
 });
 
-describe('[4.2] invalid messages', () => {
-  test('[4.2.1] each wrong part fails with EmailInvalidError naming it, and nothing is sent', async () => {
+describe('invalid messages', () => {
+  test('[email-t100] each wrong part fails with EmailInvalidError naming it, and nothing is sent', async () => {
     const email = await memory();
     const base: EmailMessage = { to: 'ada@mail.example', subject: 'Hi', text: 'Hi' };
     const cases: [string, EmailMessage][] = [
@@ -185,7 +185,7 @@ describe('[4.2] invalid messages', () => {
     testMatch.same(email.sent, []);
   });
 
-  test('[4.2.2] without a sender in the message or the connection the message is invalid', async () => {
+  test('[email-t101] without a sender in the message or the connection the message is invalid', async () => {
     const email = EmailMemory.create().configure({}).attach();
     await email.connect();
     const e = await testTool.rejectionOf(
@@ -195,13 +195,13 @@ describe('[4.2] invalid messages', () => {
     assert.equal(e.params['field'], 'from');
   });
 
-  test('[4.2.3] a from of the options that is no mailbox stops the connect', async () => {
+  test('[email-t102] a from of the options that is no mailbox stops the connect', async () => {
     const email = EmailMemory.create().configure({ from: 'Velo' }).attach();
     assert.equal(await testTool.rejectionCodeOf(email.connect()), 'leyyo.email.wrong-from');
     assert.equal(email.isConnected, false);
   });
 
-  test('[4.2.4] a template excludes a body; without one the subject is required', async () => {
+  test('[email-t103] a template excludes a body; without one the subject is required', async () => {
     const email = await memory();
     const template = { id: 'welcome' };
     const cases: [string, EmailMessage][] = [

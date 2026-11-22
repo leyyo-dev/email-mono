@@ -65,8 +65,8 @@ const TEMPLATED: EmailMessage = {
   template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] posts the message to /emails with the key and answers the id', async () => {
+describe('the request', () => {
+  test('[email-t166] posts the message to /emails with the key and answers the id', async () => {
     const email = await connected();
     const sent = await email.send(MESSAGE);
     testMatch.same(sent, {
@@ -105,7 +105,7 @@ describe('[3.1] the request', () => {
     });
   });
 
-  test('[3.1.2] a message without to never reaches Resend; an answer without an id fails', async () => {
+  test('[email-t167] a message without to never reaches Resend; an answer without an id fails', async () => {
     const email = await connected();
     const before = api.requests().length;
     const e = await testTool.rejectionOf(
@@ -121,7 +121,7 @@ describe('[3.1] the request', () => {
     );
   });
 
-  test('[3.1.3] a template goes as template.id and its variables; the subject overrides its own', async () => {
+  test('[email-t168] a template goes as template.id and its variables; the subject overrides its own', async () => {
     const email = await connected();
     await email.send({ ...TEMPLATED, subject: 'Welcome' });
     const body = api.requests().at(-1)?.body as Record<string, unknown>;
@@ -134,8 +134,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test('[3.2.1] the names of Resend first, then the status', async () => {
+describe('errors', () => {
+  test('[email-t169] the names of Resend first, then the status', async () => {
     const email = await connected();
     const cases: [number, unknown, EmailErrorClass][] = [
       [401, { name: 'missing_api_key' }, EmailAuthenticationError],
@@ -160,7 +160,7 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] a server nothing listens on is unavailable', async () => {
+  test('[email-t170] a server nothing listens on is unavailable', async () => {
     attachFetch();
     const email = EmailResend.configure({ apiKey: 'k', baseUrl: 'http://127.0.0.1:9' }).attach();
     await email.connect();
@@ -176,8 +176,8 @@ describe('[3.2] errors', () => {
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config and the default address', () => {
+describe('package', () => {
+  test('[email-t171] the config and the default address', () => {
     assert.equal(EMAIL_RESEND_CONFIG, 'leyyo.email.resend.EmailResendConfig');
     assert.equal(EMAIL_RESEND_BASE_URL, 'https://api.resend.com');
     assert.equal(typeof EmailResendConfig, 'function');

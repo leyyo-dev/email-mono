@@ -61,8 +61,8 @@ const MESSAGE: EmailMessage = {
   tags: ['rental'],
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] signs SubmitRawEmail and sends the MIME, the envelope apart', async () => {
+describe('the request', () => {
+  test('[email-t152] signs SubmitRawEmail and sends the MIME, the envelope apart', async () => {
     const before = api.requests().length;
     const email = await connected();
     // No call at connect.
@@ -95,7 +95,7 @@ describe('[3.1] the request', () => {
     ]);
   });
 
-  test('[3.1.2] a suppressed recipient is not accepted; an answer without an envelope fails', async () => {
+  test('[email-t153] a suppressed recipient is not accepted; an answer without an envelope fails', async () => {
     const email = await connected();
     api.next.push(sentOf(7, ['ada@mail.example']), { body: { suppressedRecipients: [] } });
     const sent = await email.send({
@@ -111,8 +111,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test("[3.2.1] OCI's codes first, then the status", async () => {
+describe('errors', () => {
+  test("[email-t154] OCI's codes first, then the status", async () => {
     const email = await connected();
     const cases: [number, string, EmailErrorClass][] = [
       [401, 'NotAuthenticated', EmailAuthenticationError],
@@ -130,7 +130,7 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] a server nothing listens on, a send that runs out of time', async () => {
+  test('[email-t155] a server nothing listens on, a send that runs out of time', async () => {
     const down = EmailOracle.named('down')
       .configure({ ...KEYS, endpoint: 'http://127.0.0.1:9', from: 'noreply@velo.example' })
       .attach();
@@ -148,12 +148,12 @@ describe('[3.2] errors', () => {
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config', () => {
+describe('package', () => {
+  test('[email-t156] the config', () => {
     assert.equal(EMAIL_ORACLE_CONFIG, 'leyyo.email.oracle.EmailOracleConfig');
   });
 
-  test('[3.3.2] the main connection reads EMAIL_ORACLE_*', () => {
+  test('[email-t157] the main connection reads EMAIL_ORACLE_*', () => {
     vi.stubEnv('EMAIL_ORACLE_TENANCY_ID', KEYS.tenancyId);
     vi.stubEnv('EMAIL_ORACLE_USER_ID', KEYS.userId);
     vi.stubEnv('EMAIL_ORACLE_FINGERPRINT', KEYS.fingerprint);
@@ -172,7 +172,7 @@ describe('[3.3] package', () => {
     });
   });
 
-  test('[3.3.3] the key, the account and the region are sealed', () => {
+  test('[email-t158] the key, the account and the region are sealed', () => {
     const sealed = registry
       .decoratorsOf(EmailOracleConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)

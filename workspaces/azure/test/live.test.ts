@@ -21,8 +21,8 @@ afterAll(() => {
   config.$testReset();
 });
 
-describe.skipIf(!isSet)('[4.1] live', () => {
-  test('[4.1.1] sends one message through Graph and answers its request id', async () => {
+describe.skipIf(!isSet)('live', () => {
+  test('[email-t65] sends one message through Graph and answers its request id', async () => {
     attachFetch();
     const email = EmailAzure.configure(EMAIL_AZURE_CONFIG).attach();
     config.load({ sources: [envSource()] });

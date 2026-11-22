@@ -106,8 +106,8 @@ const TEMPLATED: EmailMessage = {
   template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] posts a multipart form to the domain with Basic auth and strips the id', async () => {
+describe('the request', () => {
+  test('[email-t132] posts a multipart form to the domain with Basic auth and strips the id', async () => {
     const before = api.requests().length;
     const email = await connected();
     const sent = await email.send(MESSAGE);
@@ -155,7 +155,7 @@ describe('[3.1] the request', () => {
     );
   });
 
-  test('[3.1.2] a message without to never reaches Mailgun; an answer without an id fails', async () => {
+  test('[email-t133] a message without to never reaches Mailgun; an answer without an id fails', async () => {
     const email = await connected();
     const before = api.requests().length;
     const e = await testTool.rejectionOf(
@@ -171,7 +171,7 @@ describe('[3.1] the request', () => {
     );
   });
 
-  test('[3.1.3] a template goes as template and t:variables; the subject overrides its own', async () => {
+  test('[email-t134] a template goes as template and t:variables; the subject overrides its own', async () => {
     const email = await connected();
     await email.send({ ...TEMPLATED, subject: 'Welcome' });
     const parts = partsOf(api.requests().at(-1));
@@ -185,8 +185,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test('[3.2.1] the status maps; 404 is a domain Mailgun does not know', async () => {
+describe('errors', () => {
+  test('[email-t135] the status maps; 404 is a domain Mailgun does not know', async () => {
     const email = await connected();
     const cases: [number, unknown, EmailErrorClass][] = [
       [401, 'Forbidden', EmailAuthenticationError],
@@ -205,7 +205,7 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] a server nothing listens on is unavailable', async () => {
+  test('[email-t136] a server nothing listens on is unavailable', async () => {
     attachFetch();
     const email = EmailMailgun.configure({
       apiKey: 'k',
@@ -225,8 +225,8 @@ describe('[3.2] errors', () => {
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config and the default addresses', () => {
+describe('package', () => {
+  test('[email-t137] the config and the default addresses', () => {
     assert.equal(EMAIL_MAILGUN_CONFIG, 'leyyo.email.mailgun.EmailMailgunConfig');
     assert.equal(EMAIL_MAILGUN_BASE_URL, 'https://api.mailgun.net');
     assert.equal(EMAIL_MAILGUN_EU_BASE_URL, 'https://api.eu.mailgun.net');

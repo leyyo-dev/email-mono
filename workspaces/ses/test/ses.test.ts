@@ -66,8 +66,8 @@ const TEMPLATED: EmailMessage = {
   template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] signs SendEmail of the API v2 and answers MessageId', async () => {
+describe('the request', () => {
+  test('[email-t187] signs SendEmail of the API v2 and answers MessageId', async () => {
     const before = api.requests().length;
     const email = await connected('receipts');
     const sent = await email.send(MESSAGE);
@@ -133,7 +133,7 @@ describe('[3.1] the request', () => {
     });
   });
 
-  test('[3.1.2] a message to bcc only is sent; an answer without an id fails', async () => {
+  test('[email-t188] a message to bcc only is sent; an answer without an id fails', async () => {
     const email = await connected();
     await email.send({ to: [], bcc: 'audit@velo.example', subject: 'Hi', text: 'Hello' });
     testMatch.like(api.requests().at(-1)?.body, {
@@ -146,7 +146,7 @@ describe('[3.1] the request', () => {
     );
   });
 
-  test('[3.1.3] a template goes as Content.Template by name or ARN, its data as JSON; a subject is refused', async () => {
+  test('[email-t189] a template goes as Content.Template by name or ARN, its data as JSON; a subject is refused', async () => {
     const email = await connected();
     await email.send({ ...TEMPLATED, headers: { 'X-Rental-Id': 'R-1001' } });
     let body = api.requests().at(-1)?.body as Record<string, unknown>;
@@ -169,8 +169,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test('[3.2.1] the names of SES and AWS first, then the status', async () => {
+describe('errors', () => {
+  test('[email-t190] the names of SES and AWS first, then the status', async () => {
     const email = await connected();
     const cases: [number, string, EmailErrorClass][] = [
       [400, 'MessageRejected', EmailRejectedError],
@@ -197,7 +197,7 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] a server nothing listens on is unavailable', async () => {
+  test('[email-t191] a server nothing listens on is unavailable', async () => {
     const email = EmailSes.configure({
       region: 'eu-west-1',
       ...FAKE_CREDENTIALS,
@@ -216,13 +216,13 @@ describe('[3.2] errors', () => {
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config', () => {
+describe('package', () => {
+  test('[email-t192] the config', () => {
     assert.equal(EMAIL_SES_CONFIG, 'leyyo.email.ses.EmailSesConfig');
     assert.equal(typeof EmailSesConfig, 'function');
   });
 
-  test('[3.3.2] the credential fields of @leyyo/cloud-aws are read under EMAIL_SES_*, sealed', () => {
+  test('[email-t193] the credential fields of @leyyo/cloud-aws are read under EMAIL_SES_*, sealed', () => {
     vi.stubEnv('AWS_REGION', 'eu-west-1');
     vi.stubEnv('EMAIL_SES_PROFILE', 'mail');
     vi.stubEnv('EMAIL_SES_ROLE_ARN', 'arn:aws:iam::1:role/mail');
@@ -245,7 +245,7 @@ describe('[3.3] package', () => {
     }
   });
 
-  test('[3.3.3] credential options that do not fit together fail at connect, before SES', async () => {
+  test('[email-t194] credential options that do not fit together fail at connect, before SES', async () => {
     const email = EmailSes.named('partial')
       .configure({ region: 'eu-west-1', accessKeyId: 'AKIDTEST' })
       .attach();

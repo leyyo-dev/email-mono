@@ -91,8 +91,7 @@ const RECIPIENTS: readonly [string, string, string] = [
  * It sends a message with every field and gets an id; refuses an invalid message before the
  * driver; maps the library's errors (with `failNext`); and fails a send after `close`.
  */
-export function emailSuite(file: number, create: EmailSuiteFactory): void {
-  const n = String(file);
+export function emailSuite(_file: number, create: EmailSuiteFactory): void {
   let target: EmailSuiteTarget | undefined;
 
   /** The target, once `beforeAll` opened it. */
@@ -202,8 +201,8 @@ export function emailSuite(file: number, create: EmailSuiteFactory): void {
     await target.dispose?.();
   });
 
-  describe(`[${n}.1] send`, () => {
-    test(`[${n}.1.1] sends every field and answers an id and the accepted addresses`, async () => {
+  describe(`send`, () => {
+    test(`[email-t66] sends every field and answers an id and the accepted addresses`, async () => {
       const { email, recipients = RECIPIENTS } = opened();
       const left = new Set(refused().map((f) => keyOf(f)));
       const fields = Object.fromEntries(
@@ -223,7 +222,7 @@ export function emailSuite(file: number, create: EmailSuiteFactory): void {
       testMatch.same([...sent.accepted].sort(), [...lower].sort());
     });
 
-    test(`[${n}.1.2] sends a text only and an HTML only message`, async () => {
+    test(`[email-t67] sends a text only and an HTML only message`, async () => {
       const { email } = opened();
       const text = await email.send(message({ subject: 'Text only' }));
       assert.notEqual(text.messageId, '');
@@ -237,7 +236,7 @@ export function emailSuite(file: number, create: EmailSuiteFactory): void {
       assert.notEqual(html.messageId, '');
     });
 
-    test(`[${n}.1.3] refuses the fields its provider cannot take, before the call`, async () => {
+    test(`[email-t68] refuses the fields its provider cannot take, before the call`, async () => {
       const { email, deliveries } = opened();
       const before = deliveries?.();
       const fields = full();
@@ -251,13 +250,13 @@ export function emailSuite(file: number, create: EmailSuiteFactory): void {
       assert.equal(deliveries?.(), before);
     });
 
-    test(`[${n}.1.4] sends a message with a template of the provider`, sendsTemplate);
+    test(`[email-t69] sends a message with a template of the provider`, sendsTemplate);
 
-    test(`[${n}.1.5] refuses a template with a body before the driver`, refusesTemplateWithBody);
+    test(`[email-t70] refuses a template with a body before the driver`, refusesTemplateWithBody);
   });
 
-  describe(`[${n}.2] invalid messages`, () => {
-    test(`[${n}.2.1] refuses an invalid message before the driver`, async () => {
+  describe(`invalid messages`, () => {
+    test(`[email-t71] refuses an invalid message before the driver`, async () => {
       const { email, deliveries } = opened();
       const before = deliveries?.();
       const cases: readonly (readonly [string, EmailMessage])[] = [
@@ -279,8 +278,8 @@ export function emailSuite(file: number, create: EmailSuiteFactory): void {
     });
   });
 
-  describe(`[${n}.3] errors`, () => {
-    test(`[${n}.3.1] every failure of the library comes out as its class`, async () => {
+  describe(`errors`, () => {
+    test(`[email-t72] every failure of the library comes out as its class`, async () => {
       const { email, failNext } = opened();
       // A driver that cannot fake its failures leaves them to its own tests.
       const failures = failNext === undefined ? [] : FAILURES;
@@ -293,8 +292,8 @@ export function emailSuite(file: number, create: EmailSuiteFactory): void {
     });
   });
 
-  describe(`[${n}.4] closed`, () => {
-    test(`[${n}.4.1] a send after close fails as unavailable`, async () => {
+  describe(`closed`, () => {
+    test(`[email-t73] a send after close fails as unavailable`, async () => {
       const { email } = opened();
       await email.close();
       assert.equal(email.isConnected, false);

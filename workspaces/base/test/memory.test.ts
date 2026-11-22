@@ -51,8 +51,8 @@ afterEach(() => {
   emails.$testReset();
 });
 
-describe('[7.1] memory connection', () => {
-  test('[7.1.1] keeps what it sent, answers memory-<n> and forgets on clear', async () => {
+describe('memory connection', () => {
+  test('[email-t87] keeps what it sent, answers memory-<n> and forgets on clear', async () => {
     const email = EmailMemory.create().configure({ from: 'noreply@velo.example' }).attach();
     await email.connect();
     const first = await email.send({ to: 'ada@mail.example', subject: 'One', text: '1' });
@@ -73,7 +73,7 @@ describe('[7.1] memory connection', () => {
     assert.equal(email.last?.subject, 'Three');
   });
 
-  test('[7.1.2] failNext fails one send and keeps nothing of it', async () => {
+  test('[email-t88] failNext fails one send and keeps nothing of it', async () => {
     const email = EmailMemory.create().configure({ from: 'noreply@velo.example' }).attach();
     await email.connect();
     email.failNext(new Error('smtp said no'));
@@ -86,7 +86,7 @@ describe('[7.1] memory connection', () => {
     assert.equal(email.sent.length, 1);
   });
 
-  test('[7.1.3] a config source is refused: the memory connection has no config', () => {
+  test('[email-t89] a config source is refused: the memory connection has no config', () => {
     const setup = EmailMemory.create().configure('leyyo.email.memory.EmailMemoryConfig');
     assert.equal(
       testTool.codeOf(() => setup.attach()),

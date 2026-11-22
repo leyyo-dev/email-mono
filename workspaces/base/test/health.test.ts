@@ -34,8 +34,8 @@ async function opened(): Promise<{ email: EmailMemory; host: EmailHost }> {
   return { email, host };
 }
 
-describe('[8.1] health checks', () => {
-  test('[8.1.1] every connection gets a non-critical check in healthChecks of the core', async () => {
+describe('health checks', () => {
+  test('[email-t83] every connection gets a non-critical check in healthChecks of the core', async () => {
     config.load({ sources: [testTool.source()] });
     const infra = testTool.infra();
     EmailMemory.create().configure({}).attach();
@@ -48,7 +48,7 @@ describe('[8.1] health checks', () => {
     await host.close();
   });
 
-  test('[8.1.2] a refused credential, a quota or an invalid message leaves the connection up', async () => {
+  test('[email-t84] a refused credential, a quota or an invalid message leaves the connection up', async () => {
     const { email, host } = await opened();
     email.failNext(new EmailAuthenticationError({ connection: 'alerts', op: 'send' }));
     await assert.rejects(email.send(MESSAGE), EmailAuthenticationError);
@@ -59,7 +59,7 @@ describe('[8.1] health checks', () => {
     await host.close();
   });
 
-  test('[8.1.3] an unavailable provider marks it down; one of another service does not', async () => {
+  test('[email-t85] an unavailable provider marks it down; one of another service does not', async () => {
     const { email, host } = await opened();
     const foreign = new ServiceUnavailableError();
     email.failNext(foreign);

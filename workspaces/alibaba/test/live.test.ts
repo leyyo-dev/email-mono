@@ -22,8 +22,8 @@ afterAll(() => {
   config.$testReset();
 });
 
-describe.skipIf(!isSet)('[4.1] live', () => {
-  test('[4.1.1] sends one message through DirectMail and answers its EnvId', async () => {
+describe.skipIf(!isSet)('live', () => {
+  test('[email-t51] sends one message through DirectMail and answers its EnvId', async () => {
     attachFetch();
     const email = EmailAlibaba.configure(EMAIL_ALIBABA_CONFIG).attach();
     config.load({ sources: [envSource()] });
@@ -43,7 +43,7 @@ describe.skipIf(!isSet)('[4.1] live', () => {
   }, 60_000);
 
   test.skipIf(env['testTemplateId'] === undefined)(
-    '[4.1.2] sends one message with a template of the account',
+    '[email-t52] sends one message with a template of the account',
     async () => {
       attachFetch();
       const email = EmailAlibaba.configure(EMAIL_ALIBABA_CONFIG).attach();

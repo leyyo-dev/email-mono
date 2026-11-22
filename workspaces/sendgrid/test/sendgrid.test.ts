@@ -67,8 +67,8 @@ const TEMPLATED: EmailMessage = {
   template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] checks the key at connect, posts the message and answers X-Message-Id', async () => {
+describe('the request', () => {
+  test('[email-t180] checks the key at connect, posts the message and answers X-Message-Id', async () => {
     const email = await connected();
     const sent = await email.send(MESSAGE);
     assert.equal(sent.messageId, 'sg-1');
@@ -108,7 +108,7 @@ describe('[3.1] the request', () => {
     });
   });
 
-  test('[3.1.2] ping reads the scopes; a key without mail.send stops the connect', async () => {
+  test('[email-t181] ping reads the scopes; a key without mail.send stops the connect', async () => {
     const email = await connected();
     await email.ping();
     testMatch.like(api.requests().at(-1), { method: 'GET', path: '/v3/scopes' });
@@ -124,7 +124,7 @@ describe('[3.1] the request', () => {
     await assert.rejects(wrong.connect(), EmailAuthenticationError);
   });
 
-  test('[3.1.3] a message without to never reaches SendGrid; an answer without an id fails', async () => {
+  test('[email-t182] a message without to never reaches SendGrid; an answer without an id fails', async () => {
     const email = await connected();
     const e = await testTool.rejectionOf(
       email.send({ to: [], cc: 'audit@velo.example', subject: 'Hi', text: 'Hello' }),
@@ -138,7 +138,7 @@ describe('[3.1] the request', () => {
     );
   });
 
-  test('[3.1.4] a dynamic template goes as template_id and dynamic_template_data, no content', async () => {
+  test('[email-t183] a dynamic template goes as template_id and dynamic_template_data, no content', async () => {
     const email = await connected();
     await email.send({
       ...TEMPLATED,
@@ -155,8 +155,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test('[3.2.1] the status tells the class', async () => {
+describe('errors', () => {
+  test('[email-t184] the status tells the class', async () => {
     const email = await connected();
     const cases: [number, EmailErrorClass][] = [
       [400, EmailRejectedError],
@@ -175,15 +175,15 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] a server nothing listens on stops the connect as unavailable', async () => {
+  test('[email-t185] a server nothing listens on stops the connect as unavailable', async () => {
     attachFetch();
     const email = EmailSendgrid.configure({ apiKey: 'k', baseUrl: 'http://127.0.0.1:9' }).attach();
     await assert.rejects(email.connect(), EmailUnavailableError);
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config and the default address', () => {
+describe('package', () => {
+  test('[email-t186] the config and the default address', () => {
     assert.equal(EMAIL_SENDGRID_CONFIG, 'leyyo.email.sendgrid.EmailSendgridConfig');
     assert.equal(EMAIL_SENDGRID_BASE_URL, 'https://api.sendgrid.com');
     assert.equal(typeof EmailSendgridConfig, 'function');

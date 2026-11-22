@@ -53,8 +53,8 @@ const MESSAGE: EmailMessage = {
   tags: ['rental', 'ready'],
 };
 
-describe('[3.1] the message on the wire', () => {
-  test('[3.1.1] envelope, headers, bodies and attachments arrive; bcc only in the envelope', async () => {
+describe('the message on the wire', () => {
+  test('[email-t195] envelope, headers, bodies and attachments arrive; bcc only in the envelope', async () => {
     const server = await serverOf();
     const email = EmailSmtp.configure({ host: '127.0.0.1', port: server.port }).attach();
     await email.connect();
@@ -94,7 +94,7 @@ describe('[3.1] the message on the wire', () => {
     testMatch.same([...(logo?.content ?? [])], [137, 80, 78, 71]);
   });
 
-  test('[3.1.2] tagsHeader carries the tags; a wrong one stops the connect', async () => {
+  test('[email-t196] tagsHeader carries the tags; a wrong one stops the connect', async () => {
     const server = await serverOf();
     const email = EmailSmtp.named('tags')
       .configure({ host: '127.0.0.1', port: server.port, tagsHeader: 'X-PM-Tag', pool: false })
@@ -112,8 +112,8 @@ describe('[3.1] the message on the wire', () => {
   });
 });
 
-describe('[3.2] login', () => {
-  test('[3.2.1] the right credentials open and send; ping verifies', async () => {
+describe('login', () => {
+  test('[email-t197] the right credentials open and send; ping verifies', async () => {
     const server = await serverOf({ login: { user: 'velo', password: 'Fener77!!' } });
     const email = EmailSmtp.configure({
       host: '127.0.0.1',
@@ -128,7 +128,7 @@ describe('[3.2] login', () => {
     assert.equal(server.mails.length, 1);
   });
 
-  test('[3.2.2] refused credentials stop the connect with EmailAuthenticationError', async () => {
+  test('[email-t198] refused credentials stop the connect with EmailAuthenticationError', async () => {
     const server = await serverOf({ login: { user: 'velo', password: 'Fener77!!' } });
     const email = EmailSmtp.configure({
       host: '127.0.0.1',
@@ -143,8 +143,8 @@ describe('[3.2] login', () => {
   });
 });
 
-describe('[3.3] refusals and failures', () => {
-  test('[3.3.1] a refused recipient: rejected alone, dropped from accepted with others', async () => {
+describe('refusals and failures', () => {
+  test('[email-t199] a refused recipient: rejected alone, dropped from accepted with others', async () => {
     const server = await serverOf({ refused: ['blocked@mail.example'] });
     const email = EmailSmtp.configure({
       host: '127.0.0.1',
@@ -164,7 +164,7 @@ describe('[3.3] refusals and failures', () => {
     testMatch.same(sent.accepted, ['zofia.wojcik@mail.example']);
   });
 
-  test('[3.3.2] a server that never answers the message fails the send with EmailTimeoutError', async () => {
+  test('[email-t200] a server that never answers the message fails the send with EmailTimeoutError', async () => {
     const server = await serverOf();
     server.isHanging = true;
     const email = EmailSmtp.configure({
@@ -181,14 +181,14 @@ describe('[3.3] refusals and failures', () => {
     assert.equal(server.mails.length, 0);
   });
 
-  test('[3.3.3] a port nothing listens on fails the connect with EmailUnavailableError', async () => {
+  test('[email-t201] a port nothing listens on fails the connect with EmailUnavailableError', async () => {
     const email = EmailSmtp.configure({ host: '127.0.0.1', port: await closedPort() }).attach();
     await assert.rejects(email.connect(), EmailUnavailableError);
   });
 });
 
-describe('[3.4] package', () => {
-  test('[3.4.1] the config reads EMAIL_SMTP_*; nodemailer is re-exported', () => {
+describe('package', () => {
+  test('[email-t202] the config reads EMAIL_SMTP_*; nodemailer is re-exported', () => {
     assert.equal(EMAIL_SMTP_CONFIG, 'leyyo.email.smtp.EmailSmtpConfig');
     assert.equal(typeof EmailSmtpConfig, 'function');
     assert.equal(typeof nodemailer.createTransport, 'function');

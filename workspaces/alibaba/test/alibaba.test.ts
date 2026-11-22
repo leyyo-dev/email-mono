@@ -69,8 +69,8 @@ const TEMPLATED: EmailMessage = {
   template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] a SingleSendMail in a form body, signed with ACS3; EnvId is the id', async () => {
+describe('the request', () => {
+  test('[email-t40] a SingleSendMail in a form body, signed with ACS3; EnvId is the id', async () => {
     const before = api.requests().length;
     const email = await connected({
       clickTrace: true,
@@ -126,7 +126,7 @@ describe('[3.1] the request', () => {
     testMatch.same(JSON.parse(params['Headers'] ?? ''), MESSAGE.headers);
   });
 
-  test('[3.1.3] refuses what SingleSendMail cannot take, before the call', async () => {
+  test('[email-t41] refuses what SingleSendMail cannot take, before the call', async () => {
     const email = await connected();
     const before = api.requests().length;
     const plain: EmailMessage = { to: 'ada@mail.example', subject: 'Hi', text: 'Hello' };
@@ -159,7 +159,7 @@ describe('[3.1] the request', () => {
     assert.equal(api.requests().length, before);
   });
 
-  test('[3.1.4] RequestId when there is no EnvId; neither is a provider error', async () => {
+  test('[email-t42] RequestId when there is no EnvId; neither is a provider error', async () => {
     const email = await connected();
     api.next.push({ body: { RequestId: 'REQ-1' } }, { body: {} });
     const sent = await email.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hello' });
@@ -170,7 +170,7 @@ describe('[3.1] the request', () => {
     );
   });
 
-  test('[3.1.5] a template goes as the Template JSON, its values strings; the subject stands in', async () => {
+  test('[email-t43] a template goes as the Template JSON, its values strings; the subject stands in', async () => {
     const email = await connected();
     await email.send(TEMPLATED);
     const request = api.requests().at(-1);
@@ -193,7 +193,7 @@ describe('[3.1] the request', () => {
     assert.equal(api.requests().length, before);
   });
 
-  test('[3.1.6] the form body is percent-encoded as RFC 3986 says', () => {
+  test('[email-t44] the form body is percent-encoded as RFC 3986 says', () => {
     assert.equal(formEncoder.escape("a b*~'é"), 'a%20b%2A~%27%C3%A9');
     assert.equal(
       formEncoder.encode({ Subject: 'Hi & bye', ToAddress: 'a@mail.example,b@mail.example' }),
@@ -202,8 +202,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test("[3.2.1] DirectMail's codes first, then the status", async () => {
+describe('errors', () => {
+  test("[email-t45] DirectMail's codes first, then the status", async () => {
     const email = await connected();
     const cases: [number, string, EmailErrorClass][] = [
       [404, 'InvalidAccessKeyId.NotFound', EmailAuthenticationError],
@@ -224,7 +224,7 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] a server nothing listens on is unavailable', async () => {
+  test('[email-t46] a server nothing listens on is unavailable', async () => {
     const email = await connected({ baseUrl: 'http://127.0.0.1:9' });
     await assert.rejects(
       email.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hello' }),
@@ -233,15 +233,15 @@ describe('[3.2] errors', () => {
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config and the regional addresses', () => {
+describe('package', () => {
+  test('[email-t47] the config and the regional addresses', () => {
     assert.equal(EMAIL_ALIBABA_CONFIG, 'leyyo.email.alibaba.EmailAlibabaConfig');
     assert.equal(EMAIL_ALIBABA_BASE_URL, 'https://dm.aliyuncs.com/');
     assert.equal(EMAIL_ALIBABA_SINGAPORE_BASE_URL, 'https://dm.ap-southeast-1.aliyuncs.com/');
     assert.equal(EMAIL_ALIBABA_FRANKFURT_BASE_URL, 'https://dm.eu-central-1.aliyuncs.com/');
   });
 
-  test('[3.3.2] the main connection reads EMAIL_ALIBABA_*', () => {
+  test('[email-t48] the main connection reads EMAIL_ALIBABA_*', () => {
     vi.stubEnv('EMAIL_ALIBABA_ACCESS_KEY_ID', 'LTAI1');
     vi.stubEnv('EMAIL_ALIBABA_ACCESS_KEY_SECRET', 'secret-1');
     vi.stubEnv('EMAIL_ALIBABA_BASE_URL', EMAIL_ALIBABA_SINGAPORE_BASE_URL);
@@ -260,7 +260,7 @@ describe('[3.3] package', () => {
     });
   });
 
-  test('[3.3.3] the keys and the address are sealed', () => {
+  test('[email-t49] the keys and the address are sealed', () => {
     const sealed = registry
       .decoratorsOf(EmailAlibabaConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
@@ -269,7 +269,7 @@ describe('[3.3] package', () => {
     testMatch.same(sealed, ['accessKeyId', 'accessKeySecret', 'baseUrl']);
   });
 
-  test('[3.3.4] the signature equals the one of the official Alibaba Cloud SDK', async () => {
+  test('[email-t50] the signature equals the one of the official Alibaba Cloud SDK', async () => {
     // A fixed vector made with the Alibaba Cloud SDK for Node.js: getAuthorization of
     // @alicloud/openapi-util, which @alicloud/dm20151123 1.11 calls for SingleSendMail (signature
     // V3, a form body), with the headers the SDK signs, at 2023-11-14T22:13:20Z. The driver signs

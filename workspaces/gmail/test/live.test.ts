@@ -19,8 +19,8 @@ afterAll(() => {
   config.$testReset();
 });
 
-describe.skipIf(!isSet)('[4.1] live', () => {
-  test('[4.1.1] sends one message through Gmail and answers its id', async () => {
+describe.skipIf(!isSet)('live', () => {
+  test('[email-t131] sends one message through Gmail and answers its id', async () => {
     attachFetch();
     const email = EmailGmail.configure(EMAIL_GMAIL_CONFIG).attach();
     config.load({ sources: [envSource()] });

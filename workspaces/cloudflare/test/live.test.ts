@@ -19,8 +19,8 @@ afterAll(() => {
   config.$testReset();
 });
 
-describe.skipIf(!isSet)('[4.1] live', () => {
-  test('[4.1.1] sends one message through Cloudflare and answers its Message-ID', async () => {
+describe.skipIf(!isSet)('live', () => {
+  test('[email-t119] sends one message through Cloudflare and answers its Message-ID', async () => {
     attachFetch();
     const email = EmailCloudflare.configure(EMAIL_CLOUDFLARE_CONFIG).attach();
     config.load({ sources: [envSource()] });

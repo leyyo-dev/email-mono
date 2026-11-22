@@ -66,8 +66,8 @@ const MESSAGE: EmailMessage = {
   tags: ['rental'],
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] posts the email with X-Auth-Token and answers its Message-ID', async () => {
+describe('the request', () => {
+  test('[email-t173] posts the email with X-Auth-Token and answers its Message-ID', async () => {
     const before = api.requests().length;
     const email = await connected();
     // No call at connect.
@@ -106,7 +106,7 @@ describe('[3.1] the request', () => {
     });
   });
 
-  test('[3.1.2] files above the limit never reach Scaleway; an answer without an id fails', async () => {
+  test('[email-t174] files above the limit never reach Scaleway; an answer without an id fails', async () => {
     const email = await connected();
     const before = api.requests().length;
     const e = await testTool.rejectionOf(
@@ -130,8 +130,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test("[3.2.1] Scaleway's type first, then the status", async () => {
+describe('errors', () => {
+  test("[email-t175] Scaleway's type first, then the status", async () => {
     const email = await connected();
     const cases: [number, string, EmailErrorClass][] = [
       [401, 'denied_authentication', EmailAuthenticationError],
@@ -150,7 +150,7 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] a region that is none is a developer error', async () => {
+  test('[email-t176] a region that is none is a developer error', async () => {
     attachFetch();
     const email = EmailScaleway.configure({
       secretKey: 'x',
@@ -165,14 +165,14 @@ describe('[3.2] errors', () => {
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config and the defaults', () => {
+describe('package', () => {
+  test('[email-t177] the config and the defaults', () => {
     assert.equal(EMAIL_SCALEWAY_CONFIG, 'leyyo.email.scaleway.EmailScalewayConfig');
     assert.equal(EMAIL_SCALEWAY_BASE_URL, 'https://api.scaleway.com');
     assert.equal(EMAIL_SCALEWAY_REGION, 'fr-par');
   });
 
-  test('[3.3.2] the main connection reads EMAIL_SCALEWAY_*', () => {
+  test('[email-t178] the main connection reads EMAIL_SCALEWAY_*', () => {
     vi.stubEnv('EMAIL_SCALEWAY_SECRET_KEY', 'secret-1');
     vi.stubEnv('EMAIL_SCALEWAY_PROJECT_ID', PROJECT_ID);
     vi.stubEnv('EMAIL_SCALEWAY_FROM', 'noreply@velo.example');
@@ -187,7 +187,7 @@ describe('[3.3] package', () => {
     });
   });
 
-  test('[3.3.3] the key, the project, the region and the address are sealed', () => {
+  test('[email-t179] the key, the project, the region and the address are sealed', () => {
     const sealed = registry
       .decoratorsOf(EmailScalewayConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)

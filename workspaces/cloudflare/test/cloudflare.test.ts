@@ -71,8 +71,8 @@ const MESSAGE: EmailMessage = {
   tags: ['rental'],
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] posts the message with the bearer token and answers its Message-ID', async () => {
+describe('the request', () => {
+  test('[email-t111] posts the message with the bearer token and answers its Message-ID', async () => {
     const before = api.requests().length;
     const email = await connected();
     // No call at connect.
@@ -123,7 +123,7 @@ describe('[3.1] the request', () => {
     });
   });
 
-  test('[3.1.2] a bounced recipient is not accepted; a 200 without success fails by its code', async () => {
+  test('[email-t112] a bounced recipient is not accepted; a 200 without success fails by its code', async () => {
     const email = await connected();
     api.next.push(sentOf(9, ['ada@mail.example']));
     const sent = await email.send({
@@ -146,7 +146,7 @@ describe('[3.1] the request', () => {
     );
   });
 
-  test('[3.1.3] too many recipients, a header Cloudflare refuses or too many bytes never reach it', async () => {
+  test('[email-t113] too many recipients, a header Cloudflare refuses or too many bytes never reach it', async () => {
     const email = await connected();
     const before = api.requests().length;
     const plain: EmailMessage = { to: 'ada@mail.example', subject: 'Hi', text: 'Hello' };
@@ -179,8 +179,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test("[3.2.1] Cloudflare's codes first, then the status", async () => {
+describe('errors', () => {
+  test("[email-t114] Cloudflare's codes first, then the status", async () => {
     const email = await connected();
     const cases: [number, number, EmailErrorClass][] = [
       [401, 10101, EmailAuthenticationError],
@@ -202,7 +202,7 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test('[3.2.2] an account id that could leave the path is a developer error', async () => {
+  test('[email-t115] an account id that could leave the path is a developer error', async () => {
     attachFetch();
     const email = EmailCloudflare.configure({ apiToken: 'x', accountId: '../zones' }).attach();
     const e = await testTool.rejectionOf(email.connect());
@@ -213,15 +213,15 @@ describe('[3.2] errors', () => {
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config and the limits', () => {
+describe('package', () => {
+  test('[email-t116] the config and the limits', () => {
     assert.equal(EMAIL_CLOUDFLARE_CONFIG, 'leyyo.email.cloudflare.EmailCloudflareConfig');
     assert.equal(EMAIL_CLOUDFLARE_BASE_URL, 'https://api.cloudflare.com/client/v4/');
     assert.equal(EMAIL_CLOUDFLARE_MAX_RECIPIENTS, 50);
     assert.equal(EMAIL_CLOUDFLARE_MAX_ATTACHMENT_BYTES, 18 * 1024 * 1024);
   });
 
-  test('[3.3.2] the main connection reads EMAIL_CLOUDFLARE_*', () => {
+  test('[email-t117] the main connection reads EMAIL_CLOUDFLARE_*', () => {
     vi.stubEnv('EMAIL_CLOUDFLARE_API_TOKEN', 'token-1');
     vi.stubEnv('EMAIL_CLOUDFLARE_ACCOUNT_ID', ACCOUNT_ID);
     vi.stubEnv('EMAIL_CLOUDFLARE_FROM', 'noreply@velo.example');
@@ -236,7 +236,7 @@ describe('[3.3] package', () => {
     });
   });
 
-  test('[3.3.3] the token, the account and the address are sealed', () => {
+  test('[email-t118] the token, the account and the address are sealed', () => {
     const sealed = registry
       .decoratorsOf(EmailCloudflareConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)

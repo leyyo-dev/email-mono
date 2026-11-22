@@ -75,8 +75,8 @@ const TEMPLATED: EmailMessage = {
   template: { id: 'welcome', data: { name: 'Zofia', bikes: 2 } },
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] signs SendEmail with TC3 and sends simple base64 content', async () => {
+describe('the request', () => {
+  test('[email-t211] signs SendEmail with TC3 and sends simple base64 content', async () => {
     const before = api.requests().length;
     const email = await connected({ triggerType: 1, unsubscribe: '0' });
     // No call at connect.
@@ -113,7 +113,7 @@ describe('[3.1] the request', () => {
     });
   });
 
-  test('[3.1.2] refuses what SendEmail cannot take, before the call', async () => {
+  test('[email-t212] refuses what SendEmail cannot take, before the call', async () => {
     const email = await connected();
     const before = api.requests().length;
     const plain: EmailMessage = { to: 'ada@mail.example', subject: 'Hi', text: 'Hello' };
@@ -155,7 +155,7 @@ describe('[3.1] the request', () => {
     assert.equal(api.requests().length, before);
   });
 
-  test('[3.1.3] an answer without an id is a provider error', async () => {
+  test('[email-t213] an answer without an id is a provider error', async () => {
     const email = await connected();
     api.next.push({ body: { Response: { RequestId: 'req-x' } } });
     await assert.rejects(
@@ -164,7 +164,7 @@ describe('[3.1] the request', () => {
     );
   });
 
-  test('[3.1.4] a template goes as Template with a numeric id and its data as JSON, with the subject', async () => {
+  test('[email-t214] a template goes as Template with a numeric id and its data as JSON, with the subject', async () => {
     const email = await connected();
     await email.send({
       ...TEMPLATED,
@@ -199,8 +199,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test("[3.2.1] Tencent's codes, then their families, then the status", async () => {
+describe('errors', () => {
+  test("[email-t215] Tencent's codes, then their families, then the status", async () => {
     const email = await connected();
     const cases: [string, EmailErrorClass][] = [
       ['AuthFailure.SecretIdNotFound', EmailAuthenticationError],
@@ -236,7 +236,7 @@ describe('[3.2] errors', () => {
     }
   });
 
-  test("[3.2.2] a server nothing listens on, or the client's own time limit", async () => {
+  test("[email-t216] a server nothing listens on, or the client's own time limit", async () => {
     const down = await connected({ endpoint: 'http://127.0.0.1:9' });
     await assert.rejects(
       down.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hello' }),
@@ -263,15 +263,15 @@ describe('[3.2] errors', () => {
   });
 });
 
-describe('[3.3] package', () => {
-  test('[3.3.1] the config and the addresses', () => {
+describe('package', () => {
+  test('[email-t217] the config and the addresses', () => {
     assert.equal(EMAIL_TENCENT_CONFIG, 'leyyo.email.tencent.EmailTencentConfig');
     assert.equal(EMAIL_TENCENT_ENDPOINT, 'https://ses.tencentcloudapi.com');
     assert.equal(EMAIL_TENCENT_INTL_ENDPOINT, 'https://ses.intl.tencentcloudapi.com');
     assert.equal(EMAIL_TENCENT_MAX_ATTACHMENT_BYTES, 4 * 1024 * 1024);
   });
 
-  test('[3.3.2] the main connection reads EMAIL_TENCENT_*', () => {
+  test('[email-t218] the main connection reads EMAIL_TENCENT_*', () => {
     vi.stubEnv('EMAIL_TENCENT_SECRET_ID', 'AKID1');
     vi.stubEnv('EMAIL_TENCENT_SECRET_KEY', 'secret-1');
     vi.stubEnv('EMAIL_TENCENT_REGION', 'ap-hongkong');
@@ -290,7 +290,7 @@ describe('[3.3] package', () => {
     });
   });
 
-  test('[3.3.3] the key, the region and the endpoint are sealed', () => {
+  test('[email-t219] the key, the region and the endpoint are sealed', () => {
     const sealed = registry
       .decoratorsOf(EmailTencentConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
@@ -299,7 +299,7 @@ describe('[3.3] package', () => {
     testMatch.same(sealed, ['endpoint', 'region', 'secretId', 'secretKey']);
   });
 
-  test('[3.3.4] the signature equals the one of the official Tencent Cloud SDK', async () => {
+  test('[email-t220] the signature equals the one of the official Tencent Cloud SDK', async () => {
     // A fixed vector made with the Tencent Cloud SDK for Node.js
     // (tencentcloud-sdk-nodejs-common 4.1.220, under tencentcloud-sdk-nodejs-ses 4.1.271):
     // Sign.sign3 of a SendEmail request with Tencent's example key, at 1700000000. The driver

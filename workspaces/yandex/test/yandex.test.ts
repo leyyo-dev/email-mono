@@ -63,8 +63,8 @@ const MESSAGE: EmailMessage = {
   tags: ['rental'],
 };
 
-describe('[3.1] the request', () => {
-  test('[3.1.1] signs SendEmail for ru-central1 and sends no tags', async () => {
+describe('the request', () => {
+  test('[email-t222] signs SendEmail for ru-central1 and sends no tags', async () => {
     const email = await connected('receipts');
     assert.ok(email instanceof EmailSes);
     assert.equal(email.tech, 'yandex');
@@ -95,7 +95,7 @@ describe('[3.1] the request', () => {
     assert.equal(body['ReplyToAddresses'], undefined);
   });
 
-  test('[3.1.2] refuses a reply-to, a refused header and an inline file without HTML', async () => {
+  test('[email-t223] refuses a reply-to, a refused header and an inline file without HTML', async () => {
     const email = await connected();
     const before = api.requests().length;
     const plain = { to: 'ada@mail.example', subject: 'Hi', text: 'Hello' };
@@ -117,8 +117,8 @@ describe('[3.1] the request', () => {
   });
 });
 
-describe('[3.2] errors', () => {
-  test("[3.2.1] Postbox's codes in the body map like SES's names", async () => {
+describe('errors', () => {
+  test("[email-t224] Postbox's codes in the body map like SES's names", async () => {
     const email = await connected();
     const cases: [number, string, EmailErrorClass][] = [
       [400, 'MessageRejected', EmailRejectedError],
@@ -138,8 +138,8 @@ describe('[3.2] errors', () => {
   });
 });
 
-describe('[3.3] package', () => {
-  test("[3.3.1] the config and Postbox's defaults", () => {
+describe('package', () => {
+  test("[email-t225] the config and Postbox's defaults", () => {
     assert.equal(EMAIL_YANDEX_CONFIG, 'leyyo.email.yandex.EmailYandexConfig');
     assert.equal(EMAIL_YANDEX_ENDPOINT, 'https://postbox.cloud.yandex.net');
     assert.equal(EMAIL_YANDEX_REGION, 'ru-central1');
@@ -150,7 +150,7 @@ describe('[3.3] package', () => {
     });
   });
 
-  test('[3.3.2] the main connection reads EMAIL_YANDEX_*', () => {
+  test('[email-t226] the main connection reads EMAIL_YANDEX_*', () => {
     vi.stubEnv('EMAIL_YANDEX_ACCESS_KEY_ID', 'YCAJE1');
     vi.stubEnv('EMAIL_YANDEX_SECRET_ACCESS_KEY', 'secret-1');
     vi.stubEnv('EMAIL_YANDEX_FROM', 'noreply@velo.example');
@@ -166,7 +166,7 @@ describe('[3.3] package', () => {
     });
   });
 
-  test('[3.3.3] the keys, the region and the endpoint are sealed', () => {
+  test('[email-t227] the keys, the region and the endpoint are sealed', () => {
     const sealed = registry
       .decoratorsOf(EmailYandexConfig, { def: registry.get(Sealed) })
       .map((e) => e.member)
@@ -175,7 +175,7 @@ describe('[3.3] package', () => {
     testMatch.same(sealed, ['accessKeyId', 'endpoint', 'region', 'secretAccessKey']);
   });
 
-  test('[3.3.4] a connection without the static key is a developer error', async () => {
+  test('[email-t228] a connection without the static key is a developer error', async () => {
     const email = EmailYandex.configure({ endpoint: api.url() }).attach();
     const e = await testTool.rejectionOf(email.connect());
     assert.equal(

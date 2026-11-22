@@ -27,8 +27,8 @@ afterAll(() => {
   config.$testReset();
 });
 
-describe.skipIf(!isSet)('[4.1] live', () => {
-  test('[4.1.1] sends one message through OCI and answers its envelope id', async () => {
+describe.skipIf(!isSet)('live', () => {
+  test('[email-t151] sends one message through OCI and answers its envelope id', async () => {
     const email = EmailOracle.configure(EMAIL_ORACLE_CONFIG).attach();
     config.load({ sources: [envSource()] });
     await email.connect();
