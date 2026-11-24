@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "The base of the Leyyo e-mail senders (SMTP, Resend, SendGrid, Postmark): lifecycle, pool, setup, message checks, errors, metrics and a memory sender",
   "keywords": [
     "leyyo",
@@ -8,13 +8,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/email-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/email-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/email-mono/issues"
+    "url": "https://github.com/leyyo-dev/email-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/email-mono.git",
+    "url": "git+https://github.com/leyyo-dev/email-mono.git",
     "directory": "workspaces/base"
   },
   "license": "ISC",

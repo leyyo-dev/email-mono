@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-acs",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "The Azure Communication Services Email driver of the Leyyo e-mail senders: emails:send through HttpClient of @leyyo/http, with the access key (HMAC-SHA256, @leyyo/http-signers) or an Entra ID token, without the SDK",
   "keywords": [
     "leyyo",
@@ -13,13 +13,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/email-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/email-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/email-mono/issues"
+    "url": "https://github.com/leyyo-dev/email-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/email-mono.git",
+    "url": "git+https://github.com/leyyo-dev/email-mono.git",
     "directory": "workspaces/acs"
   },
   "license": "ISC",

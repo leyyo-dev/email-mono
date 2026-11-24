@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-ses",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "The Amazon SES driver of the Leyyo e-mail senders: SendEmail of its API v2 through the AWS SDK",
   "keywords": [
     "leyyo",
@@ -11,13 +11,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/email-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/email-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/email-mono/issues"
+    "url": "https://github.com/leyyo-dev/email-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/email-mono.git",
+    "url": "git+https://github.com/leyyo-dev/email-mono.git",
     "directory": "workspaces/ses"
   },
   "license": "ISC",
