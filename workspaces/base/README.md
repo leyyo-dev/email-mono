@@ -96,6 +96,35 @@ a `WireContentEmail` (`subject`, `text`, `html`) or a `WireTemplateEmail` (`temp
 always present, the `subject` when given), told apart by `template === undefined`.
 `send` answers `EmailSent`: the provider's `messageId` and the `accepted` addresses.
 
+## Sending at a time, whatever the driver
+
+A mail is sent when `send` is called. `@leyyo/email/delayed` sends it at a time instead,
+through `@leyyo/delayed` (an optional peer): at its time a delayed job sends it through the
+connection of its name, with whatever driver that connection has then.
+
+```ts
+import { delayedJobs } from '@leyyo/delayed';
+import { emailSchedule } from '@leyyo/email/delayed'; // import it in every pod that runs delayed jobs
+import { recordTies } from '@leyyo/delayed-entity'; // only for messages tied to records
+
+const { id } = await emailSchedule.send(
+  'main',
+  { to: 'ada@velo.example', subject: 'Your rental ends tomorrow', text: '...' },
+  {
+    runAt: '2026-11-26T09:00:00+03:00', // or delayMs
+    key: `rental-reminder:${rental.id}`,
+    records: [recordTies.of(Rental, rental.id, { field: 'status', values: ['active'] })],
+  },
+);
+await delayedJobs.cancel(id); // or reschedule(id, { delayMs })
+```
+
+- Attachments are kept with the job, bytes in base64: large files make large jobs.
+- A message the connection refuses as wrong (4xx) parks the job at once; an unavailable provider is
+  tried again. Delivery is at least once: a pod that dies right after the send sends it again.
+- With `records` the message is not sent once its records are gone, in the trash or moved on
+  (`@leyyo/delayed-entity`, loaded only then).
+
 ## Options and limits
 
 The options every driver shares: `from`, `connectTimeoutMs` (the driver's default) and
