@@ -1,5 +1,5 @@
 import { EmailSes } from '@leyyo/email-ses';
-import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing';
+import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing/suite';
 import { useFakeApi, type FakeAnswer } from './fake-api.ts';
 import { answerOf, errorOf, FAKE_CREDENTIALS } from './ses-api.ts';
 

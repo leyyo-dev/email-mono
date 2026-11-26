@@ -188,7 +188,7 @@ at once with `EmailUnavailableError` until it is back. A send that fails with
 ## Testing without a provider
 
 `@leyyo/email/testing` has `EmailMemory`, a connection that sends nothing and keeps what it was
-asked to send, and `emailSuite`, the behaviour every driver must have:
+asked to send, and `emailSuite` (of `@leyyo/email/testing/suite`), the behaviour every driver must have:
 
 ```ts
 import { EmailMemory } from '@leyyo/email/testing';

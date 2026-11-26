@@ -10,6 +10,8 @@ describe('package', () => {
   test('[email-t92] loads its testing entry', async () => {
     const testing = await import('@leyyo/email/testing');
     assert.equal(typeof testing.EmailMemory.create, 'function');
-    assert.equal(typeof testing.emailSuite, 'function');
+    assert.equal('emailSuite' in testing, false, 'the testing entry loads without Vitest');
+    const suite = await import('@leyyo/email/testing/suite');
+    assert.equal(typeof suite.emailSuite, 'function');
   });
 });

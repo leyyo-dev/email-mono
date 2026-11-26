@@ -65,7 +65,7 @@ metrics and mapped errors. Decided 2026-11-21.
   `email_send_duration_seconds{connection, outcome}`, the outcome by the error class. Connect and
   ping are not counted; their state is in the health check.
 - `EmailMemory` (`prv.6.8`) keeps every message it was asked to send as the driver would get it,
-  answers `memory-<n>`, and can fail the next send or every open; `emailSuite` under `/testing`
+  answers `memory-<n>`, and can fail the next send or every open; `emailSuite` under `/testing/suite`
   is the behaviour every driver must pass.
 
 ## Decisions

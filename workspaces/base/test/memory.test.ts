@@ -10,7 +10,8 @@ import {
   EmailUnavailableError,
   emails,
 } from '@leyyo/email';
-import { EmailMemory, emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing';
+import { EmailMemory } from '@leyyo/email/testing';
+import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing/suite';
 import { veloPeople } from '@leyyo/test-velo';
 
 /** The errors a memory connection fails with, as a test of a caller would give them. */

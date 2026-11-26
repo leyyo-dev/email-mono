@@ -1,5 +1,5 @@
 import { EmailGmail } from '@leyyo/email-gmail';
-import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing';
+import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing/suite';
 import { attachFetch, useFakeApi, type FakeAnswer } from './fake-api.ts';
 import { gmailErrorOf, KEY_JSON, sentOf } from './gmail-api.ts';
 import { useFakeGoogle } from './google-auth.ts';

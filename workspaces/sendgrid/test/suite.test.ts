@@ -1,5 +1,5 @@
 import { EmailSendgrid } from '@leyyo/email-sendgrid';
-import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing';
+import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing/suite';
 import { attachFetch, useFakeApi, type FakeAnswer } from './fake-api.ts';
 import { answerOf } from './sendgrid-api.ts';
 

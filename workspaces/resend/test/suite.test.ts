@@ -1,5 +1,5 @@
 import { EmailResend } from '@leyyo/email-resend';
-import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing';
+import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing/suite';
 import { attachFetch, useFakeApi, type FakeAnswer } from './fake-api.ts';
 
 /** Resend's answer for each failure the suite asks for. */
