@@ -61,9 +61,7 @@ describe('scheduled mail', () => {
 
   test('[email-t248] refuses an unknown connection', async () => {
     const error = await testTool.rejectionOf(
-      Promise.resolve().then(() =>
-        emailSchedule.send('nope', { to: 'a@b.example', subject: 's', text: 't' }, { delayMs: 0 }),
-      ),
+      emailSchedule.send('nope', { to: 'a@b.example', subject: 's', text: 't' }, { delayMs: 0 }),
     );
     assert.equal((error as DeveloperError).code, 'leyyo.email.not-found');
   });

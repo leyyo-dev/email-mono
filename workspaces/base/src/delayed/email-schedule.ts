@@ -36,7 +36,7 @@ export interface EmailSchedule {
 }
 
 class EmailScheduleImpl implements EmailSchedule {
-  send(
+  async send(
     connection: string,
     message: EmailMessage,
     options: EmailScheduleOptions,
@@ -52,7 +52,7 @@ class EmailScheduleImpl implements EmailSchedule {
       ...(i.contentId === undefined ? {} : { contentId: i.contentId }),
     }));
     const { key, onExists, records, skipWhen, ...when } = options;
-    return delayedJobs.schedule(EmailSendJob, {
+    return await delayedJobs.schedule(EmailSendJob, {
       ...when,
       data: {
         connection,

@@ -1,4 +1,5 @@
 import { BadRequestError, ErrorDef } from '@leyyo/core';
+import { FQN } from './namespace.ts';
 
 /**
  * The message itself is wrong, found before anything is sent (400): no recipient, no body, an
@@ -6,8 +7,7 @@ import { BadRequestError, ErrorDef } from '@leyyo/core';
  * `field` names the part: `from`, `to`, `cc`, `bcc`, `reply-to`, `subject`, `body`,
  * `attachments`, `headers`, `tags`, `template`.
  */
-@ErrorDef({
+@ErrorDef(FQN, {
   message: 'E-mail message for {{connection}} is invalid ({{field}})',
-  fqn: 'leyyo.email.EmailInvalidError',
 })
 export class EmailInvalidError extends BadRequestError {}
