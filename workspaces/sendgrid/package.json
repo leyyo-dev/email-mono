@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-sendgrid",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "The SendGrid driver of the Leyyo e-mail senders: its v3 mail send API through HttpClient of @leyyo/http, without the SDK",
   "keywords": [
     "leyyo",
@@ -64,6 +64,6 @@
     "@leyyo/email": "*",
     "@leyyo/http": "^2.0.21",
     "@leyyo/http-fetch": "^2.0.12",
-    "@leyyo/test": "^2.0.18"
+    "@leyyo/test": "^2.0.25"
   }
 }
