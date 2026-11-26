@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-ses",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "The Amazon SES driver of the Leyyo e-mail senders: SendEmail of its API v2 through the AWS SDK",
   "keywords": [
     "leyyo",
@@ -63,7 +63,7 @@
     "@leyyo/cloud-aws": "^0.1.0",
     "@leyyo/core": "^2.0.73",
     "@leyyo/email": "*",
-    "@leyyo/test": "^2.0.25"
+    "@leyyo/test": "^2.0.27"
   },
   "dependencies": {
     "@aws-sdk/client-sesv2": "^3.1175.0"

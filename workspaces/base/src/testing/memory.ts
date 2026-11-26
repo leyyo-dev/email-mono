@@ -30,14 +30,16 @@ export class EmailMemorySetup extends EmailSetup<EmailMemory, EmailMemoryOptions
  * `EmailMemory.create().configure({ from: 'noreply@velo.example' }).attach()`. It keeps every
  * message it was asked to send in `sent`, as drivers get it (checked, every address a
  * `WireAddress`), answers `memory-<n>` as the id and every recipient as accepted. `failNext(e)`
- * makes the next send fail, `failOpen(e)` every open until it is cleared. It has no config:
- * `.configure(...)` takes only options (`leyyo.email.no-config` otherwise).
+ * makes the next send fail, `failOpen(e)` every open until it is cleared, `$testDrop(e)` (only
+ * for tests) the pings and sends of the open connection. It has no config: `.configure(...)`
+ * takes only options (`leyyo.email.no-config` otherwise).
  */
 export class EmailMemory extends EmailBase<EmailMemoryMessage[]> {
   private readonly _sent: EmailMemoryMessage[] = [];
   private _count = 0;
   private _next: Error | undefined;
   private _openError: Error | undefined;
+  private _dropError: Error | undefined;
 
   /** The setup of a memory connection; `main` without a name. */
   static create(name?: string): EmailMemorySetup {
@@ -89,6 +91,15 @@ export class EmailMemory extends EmailBase<EmailMemoryMessage[]> {
     this._openError = error;
   }
 
+  /**
+   * Only for tests: makes the pings and sends of the open connection fail with `error`, as a
+   * provider cut off after it opened would (`EmailUnavailableError`); `undefined` lets it answer
+   * again. The connection stays open.
+   */
+  $testDrop(error: Error | undefined): void {
+    this._dropError = error;
+  }
+
   protected open(): Promise<EmailMemoryMessage[]> {
     return this._openError === undefined
       ? Promise.resolve(this._sent)
@@ -99,7 +110,16 @@ export class EmailMemory extends EmailBase<EmailMemoryMessage[]> {
     return Promise.resolve();
   }
 
+  protected override pingServer(native: EmailMemoryMessage[], signal: AbortSignal): Promise<void> {
+    return this._dropError === undefined
+      ? super.pingServer(native, signal)
+      : Promise.reject(this._dropError);
+  }
+
   protected deliver(native: EmailMemoryMessage[], wire: WireEmail): Promise<EmailSent> {
+    if (this._dropError !== undefined) {
+      return Promise.reject(this._dropError);
+    }
     const next = this._next;
     if (next !== undefined) {
       this._next = undefined;

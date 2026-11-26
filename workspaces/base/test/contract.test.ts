@@ -30,6 +30,15 @@ dataSourceContractSuite<EmailBase>(9, {
       );
     }
   },
+  drop: (connection, isDropped) => {
+    if (connection instanceof EmailMemory) {
+      connection.$testDrop(
+        isDropped
+          ? new EmailUnavailableError({ connection: connection.name, op: 'ping' })
+          : undefined,
+      );
+    }
+  },
   inject: (name) => InjectEmail(name),
   // Health checks and metrics through the core contracts, read from testTool.infra().
   infra: true,

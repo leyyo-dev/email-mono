@@ -203,7 +203,8 @@ email.clear();
 ```
 
 It has no config: `.configure(...)` takes options only. `failOpen(error)` makes it fail to open
-until it is given `undefined`. A driver runs `emailSuite(file, async () => ({ email, ... }))` with
+until it is given `undefined`; `$testDrop(error)` (only for tests) makes the pings and sends of the
+open connection fail, as a provider cut off after it opened, until it is given `undefined`. A driver runs `emailSuite(file, async () => ({ email, ... }))` with
 its own connection; `recipients`, `failNext` (to fake the library's failures) and `deliveries`
 are optional. `refuses` lists the fields its provider cannot take (`'template'` among them), which
 the suite checks are refused before the call; `templateId` is the id its template message uses
