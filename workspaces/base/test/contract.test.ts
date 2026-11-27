@@ -15,10 +15,7 @@ dataSourceContractSuite<EmailBase>(9, {
   area: 'email',
   tech: 'memory',
   pool: emails,
-  // The contract opens every connection at bootstrap: eager, as before e-mail connections opened
-  // on their first send (dsr.3.8); the lazy open is covered by test/lazy.test.ts.
-  setup: (name) =>
-    EmailMemory.create(name).configure({ from: 'noreply@velo.example', eager: true }),
+  setup: (name) => EmailMemory.create(name).configure({ from: 'noreply@velo.example' }),
   bare: (name) => EmailMemory.create(name),
   host: () => new EmailHost(),
   operate: (connection) =>

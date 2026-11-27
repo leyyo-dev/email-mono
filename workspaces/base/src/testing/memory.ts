@@ -35,6 +35,9 @@ export class EmailMemorySetup extends EmailSetup<EmailMemory, EmailMemoryOptions
  * takes only options (`leyyo.email.no-config` otherwise).
  */
 export class EmailMemory extends EmailBase<EmailMemoryMessage[]> {
+  /** Opens at start unless `eager: false` (or the area's `_EAGER` key) says otherwise. */
+  static override defaultEager = true;
+
   private readonly _sent: EmailMemoryMessage[] = [];
   private _count = 0;
   private _next: Error | undefined;

@@ -28,7 +28,9 @@ package's `src/namespace.ts` (`FQN.of('X')`, prefix `leyyo.email`), made with `l
   the config and the sender of every connection at start (`$leyyo.verify()`) and opens only the
   eager ones (`eager`, `EMAIL_{DRIVER}_EAGER`, `EMAIL_EAGER` of `EmailConfig`, which wins). A driver
   loads its library or SDK in `open()` (`await import(...)`, types through `import type`), never at
-  the top of a module, so importing the package loads none.
+  the top of a module, so importing the package loads none. Its `static defaultEager` is `false`
+  unless it opens nothing real: `EmailMemory` sets `true`, so it opens at start when neither
+  `eager` nor `EMAIL_EAGER` says otherwise.
 - The base checks and normalizes every message (`WireEmail`) before a driver sees it; a driver
   never checks a message again and never sends one the base did not build. It implements `open`,
   `disconnect`, `deliver(native, wire, signal)`, `errorClassOf` and, when the provider has a free

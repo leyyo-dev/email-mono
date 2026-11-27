@@ -224,7 +224,8 @@ delivered, so sending again is the caller's choice (a queue).
 something (Postmark's server, SendGrid's scopes, Brevo's account, an SMTP login). A connection
 opens on its first send unless it is eager, so the deploy that wants the key checked at start opens
 its connections there (`eager: true`, `EMAIL_{DRIVER}_EAGER=true` or `EMAIL_EAGER=true`); a refused
-key then stops the start with `EmailAuthenticationError`. A setup that cannot work (no endpoint, a
+key then stops the start with `EmailAuthenticationError`. Gmail without a `from` checks the key
+with a token of the service account itself; the mailbox's delegation waits for the first send. A setup that cannot work (no endpoint, a
 tenant that is no id, a region that does not exist, an account id that could leave the URL path)
 is a `DeveloperError` before any call.
 
@@ -234,7 +235,7 @@ is a `DeveloperError` before any call.
 - An unreachable provider stops the connect as `EmailUnavailableError`; an optional connection
   starts down and recovers.
 
-**email-u16** email-t160, email-t181, email-t105, email-t197, email-t198
+**email-u16** email-t160, email-t181, email-t105, email-t197, email-t198, email-t255
 
 **email-e238** email-t164, email-t201
 
@@ -377,5 +378,8 @@ start instead. An application that uses nodemailer itself imports it from
 - Pods that never send load no mail library and make no connection.
 - A config mistake still stops the start; only the provider's answer waits for the first send.
 - Operations open every connection at start with one key, without a code change.
+- The memory connection of the tests (`EmailMemory`) opens at start, as it loads nothing: a test
+  reads its `native` right after the start. `eager: false` or `EMAIL_EAGER=false` leaves it for
+  its first send, to test the lazy path.
 
-**email-u253** email-t249, email-t250, email-t251, email-t252, email-t202
+**email-u253** email-t249, email-t250, email-t251, email-t252, email-t202, email-t254

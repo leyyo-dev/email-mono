@@ -50,7 +50,8 @@ Workspaces (each versions on its own):
 A connection opens on its first send, not at start: its driver loads its library or SDK then
 (nodemailer, the AWS SDK, the OCI SDK), and its health check answers `UP` (`connection: 'idle'`)
 until then. The start still checks the config of every connection. `eager` (`.configure(...)`),
-`EMAIL_{DRIVER}_EAGER` or `EMAIL_EAGER` (for all, it wins) opens it at start instead; the README of
+`EMAIL_{DRIVER}_EAGER` or `EMAIL_EAGER` (for all, it wins) opens it at start instead, and the
+memory connection of the tests opens at start unless `eager: false`; the README of
 `@leyyo/email` has the details. An application that uses nodemailer itself imports it from
 `@leyyo/email-smtp/sdk`, never from the main entry.
 

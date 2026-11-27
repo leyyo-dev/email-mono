@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { config, connections, DeveloperError, testResets } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import { EmailHost, EmailInvalidError, emails } from '@leyyo/email';
+import { EmailMemory } from '@leyyo/email/testing';
 import { FakeEmail } from './fake.ts';
 
 afterEach(async () => {
@@ -75,5 +76,36 @@ describe('a connection opened on its first send', () => {
       assert.equal(area.opens, isEager ? 1 : 0);
       await areaHost.close();
     }
+  });
+
+  test('[email-t254] a memory connection opens at start, so its native reads at once; eager: false or EMAIL_EAGER=false leave it for its first use', async () => {
+    config.load({ sources: [testTool.source()] });
+    const memory = EmailMemory.create('memory').configure({}).attach();
+    const lazy = EmailMemory.create('lazy').configure({ eager: false }).attach();
+    assert.equal(memory.$leyyo.isEager(), true);
+    assert.equal(lazy.$leyyo.isEager(), false);
+    const host = new EmailHost();
+    await host.connect();
+    try {
+      assert.equal(memory.isConnected, true);
+      assert.equal(connections.find('email', 'memory')?.isIdle, false);
+      assert.deepEqual(memory.native, []);
+      assert.equal(lazy.isConnected, false);
+      assert.equal(
+        testTool.codeOf(() => lazy.native),
+        'leyyo.email.not-open',
+      );
+    } finally {
+      await host.close();
+    }
+    connections.$testReset();
+    emails.$testReset();
+    config.$testReset();
+    await testResets.$testRun();
+
+    // The area's key still wins over the default of the memory driver.
+    config.load({ sources: [testTool.source({ EMAIL_EAGER: 'false' })] });
+    const held = EmailMemory.create('held').configure({}).attach();
+    assert.equal(held.$leyyo.isEager(), false);
   });
 });

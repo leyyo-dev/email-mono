@@ -66,7 +66,8 @@ metrics and mapped errors. Decided 2026-11-21.
   `email_send_duration_seconds{connection, outcome}`, the outcome by the error class. Connect and
   ping are not counted; their state is in the health check.
 - `EmailMemory` (`prv.6.8`) keeps every message it was asked to send as the driver would get it,
-  answers `memory-<n>`, and can fail the next send or every open; `emailSuite` under `/testing/suite`
+  answers `memory-<n>`, and can fail the next send or every open; it opens at start unless
+  `eager: false`; `emailSuite` under `/testing/suite`
   is the behaviour every driver must pass.
 
 ## Decisions
@@ -335,7 +336,8 @@ accounts/{accountId}/email/sending/send` of the API v4 with the API token as a b
     checks `from` of every connection (`$leyyo.verify()` in `EmailHost`), so a wrong setup never
     waits for a send. The driver's `direction` is `outbound`; `eager` (option), `EMAIL_{DRIVER}_EAGER`
     and `EMAIL_EAGER` (for every connection, it wins) open it at start through
-    `connections.start` of `@leyyo/core`. Concurrent first sends share one open; a message refused
+    `connections.start` of `@leyyo/core`; `EmailMemory` opens at start too unless `eager: false`
+    (`static defaultEager`), as it loads nothing. Concurrent first sends share one open; a message refused
     as invalid never opens it. The health check answers `UP` with `{ connection: 'idle' }` until
     the first open. A library a driver loads this way is re-exported only from its `/sdk` subpath
     (`@leyyo/email-smtp/sdk`), so the main entry never loads it.
@@ -478,8 +480,9 @@ passed on, the provider's own error first and `classOfStatus` after it).
 - **Yandex Postbox**: `EmailSes` with `https://postbox.cloud.yandex.net` and `ru-central1`; Postbox's
   errors come as `{ Code, message }` in the body, which the AWS SDK reads as the error's name, so
   the SES mapping holds. No call at connect.
-- **Gmail**: connect reads the key and takes the token of `from` (none without it); `ping` asks for
-  it again. Token errors of Google (a 4xx: `invalid_grant`, `unauthorized_client`, `access_denied`)
+- **Gmail**: connect reads the key and takes the token of `from`; without `from` an eager connect
+  takes a token of the service account itself (no mailbox), so a wrong key still stops the start,
+  and a lazy one takes none before its first send. `ping` asks for the token of `from` again. Token errors of Google (a 4xx: `invalid_grant`, `unauthorized_client`, `access_denied`)
   are authentication; Gmail's errors by `error.errors[0].reason`, then `error.status`, then the
   status, so a 403 `rateLimitExceeded` is a quota. Tags are dropped (no labels when sending).
 - **Alibaba**: `HttpClient` with `alibabaCloudSigner`, signature V3 (decision 28); no call at

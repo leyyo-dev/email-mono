@@ -57,7 +57,7 @@ EmailGmail.configure(EMAIL_GMAIL_CONFIG); // `main`, EMAIL_GMAIL_*
 | `impersonateServiceAccount` | `IMPERSONATE_SERVICE_ACCOUNT`           | none                                     | refused: delegation needs the account's own key          |
 | `from`                      | `FROM`                                  | none                                     | the mailbox that sends the messages that give none       |
 | `apiUrl`                    | `API_URL`                               | `https://gmail.googleapis.com/gmail/v1/` | the address of the Gmail API (a test)                    |
-| `connectTimeoutMs`          | `CONNECT_TIMEOUT_MS`                    | 10 s                                     | the first token, at connect                              |
+| `connectTimeoutMs`          | `CONNECT_TIMEOUT_MS`                    | 10 s                                     | the token taken at connect                               |
 | `callTimeoutMs`             | `CALL_TIMEOUT_MS`                       | 1 minute                                 | one send; also the clients' limit; `0` for none          |
 | `eager`                     | `EAGER`                                 | `false`                                  | open at start, not on the first send; `EMAIL_EAGER` wins |
 
@@ -93,7 +93,12 @@ The client sends no correlation id and no baggage.
   cannot be reached `EmailUnavailableError`.
 - **Connect**, when the options give `from`, takes its token within
   `connectTimeoutMs`: a wrong key, a missing delegation or a mailbox not in the domain
-  fails the open (at start when the connection is eager, else on its first send). Without `from` nothing is asked. **`ping`** asks for the token of `from` again (the kept
+  fails the open (at start when the connection is eager, else on its first send). Without `from`
+  no mailbox is known before the first send: an eager connection takes a token of the service
+  account itself (no `sub`) within `connectTimeoutMs`, so a wrong key still fails the start
+  (`EmailAuthenticationError`, or `EmailUnavailableError` when the token endpoint cannot be
+  reached), while the delegation and the mailbox are checked by the token of the first send; a
+  lazy one asks nothing before its first send. **`ping`** asks for the token of `from` again (the kept
   one, or a new one when it is due); Gmail has no call a `gmail.send` token may make besides
   sending.
 - **Sender**: `POST users/{from}/messages/send`, where `from` is the message's sender, else the

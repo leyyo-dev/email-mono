@@ -116,7 +116,10 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
 
   /**
    * Creates the client of Gmail and takes the token of the options' `from` within the connect
-   * limit (a wrong key, a missing delegation or an unknown mailbox stops the start).
+   * limit (a wrong key, a missing delegation or an unknown mailbox stops the start). Without a
+   * `from` no mailbox is known before the first send: an eager connection then takes a token of
+   * the service account itself, so a wrong key still stops the start; a lazy one leaves the token
+   * to its first send, which takes the one of its sender.
    * @throws {DeveloperError} `leyyo.cloud.gcp.invalid-credentials`,
    * `leyyo.cloud.gcp.subject-with-impersonation`.
    */
@@ -136,11 +139,11 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
       ...limit,
     });
     this._defaultMailbox = this._addressOf(options.from);
+    const limitMs = options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
     if (this._defaultMailbox !== undefined) {
-      await this._limited(
-        this._tokenOf(this._defaultMailbox),
-        options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS,
-      );
+      await this._limited(this._tokenOf(this._defaultMailbox), limitMs);
+    } else if (this.$leyyo.isEager()) {
+      await this._limited(this._accountToken(), limitMs);
     }
     return client;
   }
@@ -256,6 +259,21 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
     const provider = await bearer;
     try {
       return await provider();
+    } catch (e) {
+      throw this._tokenErrorOf(e);
+    }
+  }
+
+  /**
+   * Takes a token of the service account itself, for no mailbox: it checks the key at an eager open
+   * without a `from`. A mailbox's delegation is checked by the token of its first send.
+   * @throws {EmailAuthenticationError} when Google refuses the JWT; {EmailUnavailableError} when
+   * the token endpoint cannot be reached.
+   */
+  private async _accountToken(): Promise<void> {
+    const auth = await gcpCredentials.authOf({ ...this.resolved(), scopes: [EMAIL_GMAIL_SCOPE] });
+    try {
+      await gcpCredentials.bearerOf(auth)();
     } catch (e) {
       throw this._tokenErrorOf(e);
     }

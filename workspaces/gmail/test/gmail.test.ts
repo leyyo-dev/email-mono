@@ -1,10 +1,20 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { simpleParser } from 'mailparser';
-import { config, DeveloperError, envSource, provider, registry, Sealed } from '@leyyo/core';
+import {
+  config,
+  connections,
+  DeveloperError,
+  envSource,
+  provider,
+  registry,
+  Sealed,
+  testResets,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   EmailAuthenticationError,
+  EmailHost,
   EmailProviderError,
   EmailQuotaError,
   EmailRejectedError,
@@ -166,6 +176,35 @@ describe('the request', () => {
       text: 'x',
     });
     assert.equal(google.auths.at(-1)?.subject, 'ops@velo.example');
+  });
+
+  test('[email-t255] an eager connection without a from takes a token of the account at start, so a wrong key stops the start', async () => {
+    attachFetch();
+    config.load({ sources: [testTool.source()] });
+    try {
+      const before = google.auths.length;
+      const email = EmailGmail.named('eager')
+        .configure(optionsOf({ from: undefined, eager: true }))
+        .attach();
+      await new EmailHost().connect();
+      assert.equal(email.isConnected, true);
+      // One token, for the service account itself: no mailbox is known before the first send.
+      assert.equal(google.auths.length, before + 1);
+      assert.equal(google.auths.at(-1)?.subject, undefined);
+      connections.$testReset();
+      emails.$testReset();
+
+      google.next.push({ status: 400, error: 'invalid_grant' });
+      const wrong = EmailGmail.named('wrong')
+        .configure(optionsOf({ from: undefined, eager: true }))
+        .attach();
+      const e = await testTool.rejectionOf(new EmailHost().connect());
+      assert.ok(e instanceof EmailAuthenticationError, String(e));
+      assert.equal(wrong.isConnected, false);
+    } finally {
+      connections.$testReset();
+      await testResets.$testRun();
+    }
   });
 });
 

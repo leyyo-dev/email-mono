@@ -137,6 +137,12 @@ does not load, a wrong option (`leyyo.email.wrong-config`) or a `from` that is n
 (`leyyo.email.wrong-from`) stops it. The checks a driver makes when it opens (an account id, a
 tenant, a region, its credentials) run on that first send.
 
+`EmailMemory` of `@leyyo/email/testing` opens at start by default: it loads nothing and opens
+nothing real, so a test reads its `native` right after the start. `.configure({ eager: false })`
+leaves it for its first send, and `EMAIL_EAGER=false` still wins over both. A driver sets this in
+`static defaultEager` (`false` on `EmailBase`, `true` on `EmailMemory`); a connection's own
+`eager` wins over it.
+
 `native` throws a `DeveloperError` while the connection is not open: await `connect()` first, or
 read it after a send. To open a connection at start, so a wrong key fails the deploy instead of
 the first send:
@@ -150,11 +156,11 @@ EmailSmtp.named('alerts').configure({
 });
 ```
 
-| Key                    | Default | What it does                                                                                      |
-| ---------------------- | ------- | ------------------------------------------------------------------------------------------------- |
-| `eager` (option)       | `false` | this connection opens at start                                                                    |
-| `EMAIL_{DRIVER}_EAGER` | unset   | the same, from the config of a connection (`EMAIL_SMTP_EAGER`)                                    |
-| `EMAIL_EAGER`          | unset   | every e-mail connection opens at start (`true`) or on its first send (`false`); it wins over both |
+| Key                    | Default                            | What it does                                                                                      |
+| ---------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `eager` (option)       | `false` (`true` for `EmailMemory`) | this connection opens at start                                                                    |
+| `EMAIL_{DRIVER}_EAGER` | unset                              | the same, from the config of a connection (`EMAIL_SMTP_EAGER`)                                    |
+| `EMAIL_EAGER`          | unset                              | every e-mail connection opens at start (`true`) or on its first send (`false`); it wins over both |
 
 `EMAIL_EAGER` is read by `EmailConfig` (FQN `EMAIL_CONFIG`, `leyyo.email.EmailConfig`).
 
@@ -229,7 +235,7 @@ asked to send, and `emailSuite` (of `@leyyo/email/testing/suite`), the behaviour
 import { EmailMemory } from '@leyyo/email/testing';
 
 const email = EmailMemory.create().configure({ from: 'noreply@velo.example' }).attach();
-await email.connect();
+// open at start (EmailHost); without the lifecycle the first send opens it
 await new RentalMailer().ready({ id: 'R-1001', email: 'zofia.wojcik@mail.example', name: 'Zofia' });
 email.last?.subject; // 'Your rental is ready'
 email.sent; // every message, as drivers get it (WireEmail), with its messageId (memory-1, ...)
