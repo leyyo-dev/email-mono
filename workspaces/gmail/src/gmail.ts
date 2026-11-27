@@ -24,7 +24,7 @@ import {
   HttpClientNetworkError,
   HttpClientTimeoutError,
 } from '@leyyo/http';
-import MailComposer from 'nodemailer/lib/mail-composer';
+import type MailComposer from 'nodemailer/lib/mail-composer';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { gcpCredentials, type GcpBearerProvider } from '@leyyo/cloud-gcp';
 import {
@@ -94,6 +94,8 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
   private readonly _bearers = new Map<string, Promise<GcpBearerProvider>>();
   /** The address of the options' `from`: the mailbox of a call outside a send. */
   private _defaultMailbox: string | undefined;
+  /** nodemailer's `MailComposer`, loading or loaded by the first open. */
+  private _composerModule: Promise<typeof MailComposer> | undefined;
 
   /** The setup of a Google Workspace connection; `main` without a name. */
   static create(name?: string): EmailGmailSetup {
@@ -120,6 +122,7 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
    */
   protected async open(): Promise<HttpClient> {
     const options = this.resolved();
+    await this._composer();
     const timeoutMs = options.callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
     const limit = timeoutMs === 0 ? {} : { timeoutMs };
     // A third party: no correlation id, no baggage.
@@ -327,11 +330,21 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
     }
   }
 
+  /**
+   * nodemailer's `MailComposer`, loaded once by the first open: an application whose connection
+   * never opens never loads nodemailer.
+   */
+  private _composer(): Promise<typeof MailComposer> {
+    this._composerModule ??= import('nodemailer/lib/mail-composer').then((m) => m.default);
+    return this._composerModule;
+  }
+
   /** The message as MIME, written by nodemailer's `MailComposer`, its `Bcc` header kept. */
-  private _mimeOf(wire: WireContentEmail): Promise<Buffer> {
+  private async _mimeOf(wire: WireContentEmail): Promise<Buffer> {
+    const Composer = await this._composer();
     const mailbox = (a: WireAddress): string | { name: string; address: string } =>
       a.name === undefined ? a.address : { name: a.name, address: a.address };
-    const node = new MailComposer({
+    const node = new Composer({
       from: mailbox(wire.from),
       ...(wire.to.length === 0 ? {} : { to: wire.to.map(mailbox) }),
       ...(wire.cc.length === 0 ? {} : { cc: wire.cc.map(mailbox) }),

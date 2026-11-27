@@ -17,14 +17,15 @@ import {
   type WireContentEmail,
   type WireEmail,
 } from '@leyyo/email';
-import nodemailer, {
-  type Address,
-  type NodemailerError,
-  type SendMailOptions,
-  type SMTPPoolOptions,
-  type SMTPSentMessageInfo,
-  type SMTPTransportOptions,
-  type Transporter,
+import type nodemailer from 'nodemailer';
+import type {
+  Address,
+  NodemailerError,
+  SendMailOptions,
+  SMTPPoolOptions,
+  SMTPSentMessageInfo,
+  SMTPTransportOptions,
+  Transporter,
 } from 'nodemailer';
 import { EmailSmtpConfig, type EmailSmtpOptions } from './config/smtp.config.ts';
 
@@ -79,7 +80,8 @@ const HEADER_NAME = /^[!-9;-~]+$/;
 /**
  * An SMTP server on nodemailer: `EmailSmtp.configure(EMAIL_SMTP_CONFIG)` reads `EMAIL_SMTP_*`,
  * `.configure({ host, user, password })` takes the options. Opening creates the transport and
- * checks it with nodemailer's `verify()` (connect, greeting, STARTTLS, login). Pooled by default.
+ * checks it with nodemailer's `verify()` (connect, greeting, STARTTLS, login); nodemailer is
+ * loaded then (its first send, or at start when it is eager). Pooled by default.
  * nodemailer cannot stop a message it is sending: at the end of `callTimeoutMs` the send fails
  * with `EmailTimeoutError` and the socket times out at the same limit (`socketTimeout`).
  */
@@ -115,7 +117,9 @@ export class EmailSmtp extends EmailBase<EmailSmtpTransport, EmailSmtpOptions> {
     const options = this.resolved();
     this._tagsHeader = this._tagsHeaderOf(options.tagsHeader);
     this.warnOwned(this._options, OWNED);
-    const transport = this._create(options);
+    // Loaded on the first open: an application whose connection never opens never loads nodemailer.
+    const { default: library } = await import('nodemailer');
+    const transport = this._create(library, options);
     try {
       await transport.verify();
     } catch (e) {
@@ -183,7 +187,7 @@ export class EmailSmtp extends EmailBase<EmailSmtpTransport, EmailSmtpOptions> {
   }
 
   /** The transport of the options, over `.native(...)`. */
-  private _create(options: EmailSmtpOptions): EmailSmtpTransport {
+  private _create(library: typeof nodemailer, options: EmailSmtpOptions): EmailSmtpTransport {
     const { host, port, secure, user, password, pool, connectTimeoutMs, callTimeoutMs } = options;
     const connectMs = connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
     const callMs = callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
@@ -201,8 +205,8 @@ export class EmailSmtp extends EmailBase<EmailSmtpTransport, EmailSmtpOptions> {
       ...(callMs === 0 ? {} : { socketTimeout: callMs }),
     };
     return pool === false
-      ? nodemailer.createTransport({ ...given, pool: false })
-      : nodemailer.createTransport({ ...given, pool: true });
+      ? library.createTransport({ ...given, pool: false })
+      : library.createTransport({ ...given, pool: true });
   }
 
   /** The nodemailer message of a checked message; the envelope is its recipients, bcc included. */

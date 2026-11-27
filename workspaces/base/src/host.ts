@@ -4,14 +4,17 @@ import {
   healthChecks,
   Injectable,
   type Connection,
+  type ConnectionSpec,
   OnBootstrap,
   OnShutdown,
 } from '@leyyo/core';
 import { EmailUnavailableError } from './email-unavailable.error.ts';
+import type { EmailBase } from './base.ts';
 import { emails } from './pool.ts';
 
 /**
- * Puts the e-mail connections into the lifecycle: they open at bootstrap and close at shutdown.
+ * Puts the e-mail connections into the lifecycle: an eager one opens at bootstrap, any other on
+ * its first send; all close at shutdown.
  * Every connection gets a non-critical health check, `email-<name>`, in `healthChecks` of
  * `@leyyo/core`, and `emailMetrics` measures the sends through `metricFactory`; both report
  * once the application plugs in its infra package. Joins the application when the package is
@@ -20,23 +23,25 @@ import { emails } from './pool.ts';
 @Injectable()
 export class EmailHost {
   /**
-   * Attaches the setups left without `.attach()`, then opens every connection; a required one that
-   * fails stops the start, an optional one (`.optional()`) is tried again in the background.
+   * Attaches the setups left without `.attach()`, reads and checks the config of every connection
+   * (a wrong config stops the start, opened or not), then opens the eager ones
+   * (`.configure({ eager: true })`, `EMAIL_<DRIVER>_EAGER`, `EMAIL_EAGER`). Any other connection
+   * opens on its first send (its driver loads its library then), and its health check is `UP`
+   * until then. A required connection that fails stops the start, an optional one (`.optional()`)
+   * is tried again in the background.
+   * @throws {DeveloperError} `leyyo.email.wrong-from`, `leyyo.email.wrong-config`.
    */
   @OnBootstrap()
   async connect(): Promise<void> {
     emails.$leyyo.verify();
-    await Promise.all(
-      emails.list().map((d) =>
-        connections.open({
-          area: 'email',
-          name: d.name,
-          open: () => d.connect(),
-          probe: () => connections.probe(d),
-          unavailable: () => new EmailUnavailableError({ connection: d.name, op: 'down' }),
-        }),
-      ),
-    );
+    const list = emails.list();
+    // Read and checked at start, also for a connection that opens later.
+    list.forEach((d) => {
+      d.$leyyo.verify();
+    });
+    const specs = list.map((d) => this._specOf(d));
+    specs.forEach((s) => connections.register(s));
+    await Promise.all(specs.map((s) => connections.start(s)));
     this._registerChecks();
   }
 
@@ -52,6 +57,19 @@ export class EmailHost {
         .list()
         .map((d) => closing.quietly(() => d.close(), { area: 'email', connection: d.name })),
     );
+  }
+
+  /** How `connections` opens a connection, and when (its direction, whether it is eager). */
+  private _specOf(email: EmailBase): ConnectionSpec {
+    return {
+      area: 'email',
+      name: email.name,
+      open: () => email.connect(),
+      probe: () => connections.probe(email),
+      unavailable: () => new EmailUnavailableError({ connection: email.name, op: 'down' }),
+      direction: email.direction,
+      isEager: email.$leyyo.isEager(),
+    };
   }
 
   /** A check per connection in `healthChecks` of `@leyyo/core`, once per process. */

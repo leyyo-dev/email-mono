@@ -9,6 +9,7 @@ export {
   type EmailOptions,
   type EmailSettings,
 } from './base.ts';
+export { EMAIL_CONFIG, EmailConfig } from './config/email.config.ts';
 export { EmailAuthenticationError } from './email-authentication.error.ts';
 export { EmailInvalidError } from './email-invalid.error.ts';
 export { EmailProviderError } from './email-provider.error.ts';

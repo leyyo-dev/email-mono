@@ -17,12 +17,12 @@ import {
   type WireAddress,
   type WireEmail,
 } from '@leyyo/email';
-import {
-  SendEmailCommand,
+import type * as Sesv2 from '@aws-sdk/client-sesv2';
+import type {
+  EmailContent,
+  SendEmailCommandInput,
   SESv2Client,
-  type EmailContent,
-  type SendEmailCommandInput,
-  type SESv2ClientConfig,
+  SESv2ClientConfig,
 } from '@aws-sdk/client-sesv2';
 import { awsCredentials } from '@leyyo/cloud-aws';
 import { EmailSesConfig, type EmailSesOptions } from './config/ses.config.ts';
@@ -91,11 +91,14 @@ const MAX_TEMPLATE_DATA = 262_144;
  * `EmailSes.configure(EMAIL_SES_CONFIG)` reads `EMAIL_SES_*`, `.configure({ region })` takes the
  * options. Every message is a simple one (`Content.Simple`), attachments and inline images
  * included; SES writes the MIME. Opening makes no call (a sending-only policy may allow nothing
- * else), so `ping` only checks that the connection is open. The SDK tries every call once.
+ * else), so `ping` only checks that the connection is open. The SDK tries every call once. The SDK
+ * is loaded when the connection opens (its first send, or at start when it is eager).
  */
 export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOptions> {
   private readonly _options: EmailSesNative;
   private _configurationSet: string | undefined;
+  /** The SDK module, loaded by the first open. */
+  private _sdk: typeof Sesv2 | undefined;
 
   /** The setup of an SES connection; `main` without a name. */
   static create(name?: string): EmailSesSetup {
@@ -126,7 +129,7 @@ export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOp
    * `.native(...)`.
    * @throws {DeveloperError} `leyyo.cloud.aws.*` when the credential options don't fit together.
    */
-  protected open(): Promise<SESv2Client> {
+  protected async open(): Promise<SESv2Client> {
     const options = this.resolved();
     const { region, endpoint } = options;
     const credentials = awsCredentials.sdkProviderOf(options);
@@ -134,20 +137,20 @@ export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOp
     const connectMs = options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
     const callMs = options.callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
     this._configurationSet = options.configurationSetName;
-    return Promise.resolve(
-      new SESv2Client({
-        ...this._options,
-        ...(region === undefined ? {} : { region }),
-        ...(endpoint === undefined ? {} : { endpoint }),
-        ...(credentials === undefined ? {} : { credentials }),
-        // A send that failed may have been delivered: sending again is the caller's choice.
-        maxAttempts: 1,
-        requestHandler: {
-          ...(connectMs === 0 ? {} : { connectionTimeout: connectMs }),
-          ...(callMs === 0 ? {} : { requestTimeout: callMs }),
-        },
-      }),
-    );
+    // Loaded on the first open: an application whose connection never opens never loads the SDK.
+    const sdk = (this._sdk ??= await import('@aws-sdk/client-sesv2'));
+    return new sdk.SESv2Client({
+      ...this._options,
+      ...(region === undefined ? {} : { region }),
+      ...(endpoint === undefined ? {} : { endpoint }),
+      ...(credentials === undefined ? {} : { credentials }),
+      // A send that failed may have been delivered: sending again is the caller's choice.
+      maxAttempts: 1,
+      requestHandler: {
+        ...(connectMs === 0 ? {} : { connectionTimeout: connectMs }),
+        ...(callMs === 0 ? {} : { requestTimeout: callMs }),
+      },
+    });
   }
 
   protected disconnect(native: SESv2Client): Promise<void> {
@@ -160,6 +163,7 @@ export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOp
     wire: WireEmail,
     signal: AbortSignal,
   ): Promise<EmailSent> {
+    const { SendEmailCommand } = this._loaded();
     const answer = await native.send(new SendEmailCommand(this._inputOf(wire)), {
       abortSignal: signal,
     });
@@ -187,6 +191,17 @@ export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOp
         ? (e.$metadata as { readonly httpStatusCode?: unknown }).httpStatusCode
         : undefined;
     return typeof status === 'number' ? this.classOfStatus(status) : undefined;
+  }
+
+  /**
+   * The SDK module, loaded by `open`; a client exists only after it.
+   * @throws {EmailUnavailableError} before the first open (never, as `deliver` needs a client).
+   */
+  private _loaded(): typeof Sesv2 {
+    if (this._sdk === undefined) {
+      throw new EmailUnavailableError({ connection: this.name, op: 'send' });
+    }
+    return this._sdk;
   }
 
   /** The input of `SendEmail`: a simple message or a stored template, its files as attachments. */

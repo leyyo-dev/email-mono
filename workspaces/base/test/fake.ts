@@ -52,7 +52,11 @@ export class FakeEmail extends EmailBase<FakeClient> {
     super('fake', name, settings, undefined, hooks);
   }
 
+  /** How many times the connection opened. */
+  opens = 0;
+
   protected open(): Promise<FakeClient> {
+    this.opens++;
     return Promise.resolve({ wires: [], signals: [], pings: 0, isClosed: false });
   }
 

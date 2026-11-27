@@ -16,14 +16,25 @@ import {
   type WireContentEmail,
   type WireEmail,
 } from '@leyyo/email';
-import MailComposer from 'nodemailer/lib/mail-composer';
-import common from 'oci-common';
-import { EmailDPClient, requests } from 'oci-emaildataplane';
+import type MailComposer from 'nodemailer/lib/mail-composer';
+import type common from 'oci-common';
+import type * as OciEmail from 'oci-emaildataplane';
+import type { EmailDPClient, requests } from 'oci-emaildataplane';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { EmailOracleConfig, type EmailOracleOptions } from './config/oracle.config.ts';
 
 /** The setup of `EmailOracle`: `.configure(...)`, `.attach()`. */
 export class EmailOracleSetup extends EmailSetup<EmailOracle, EmailOracleOptions> {}
+
+/** The modules the driver uses, loaded when the connection opens. */
+interface OracleLibraries {
+  /** `oci-common`. */
+  readonly common: typeof common;
+  /** `oci-emaildataplane`. */
+  readonly email: typeof OciEmail;
+  /** nodemailer's `MailComposer`. */
+  readonly composer: typeof MailComposer;
+}
 
 /** OCI's error codes (`serviceCode` of `OciError`) that say more than the status. */
 const CODES: Readonly<Record<string, EmailErrorClass>> = {
@@ -50,12 +61,15 @@ const CODES: Readonly<Record<string, EmailErrorClass>> = {
  * The message is MIME written by nodemailer's `MailComposer` (every field: copies, reply-to,
  * headers, files, inline images); the envelope's recipients go apart, so `bcc` shows in no
  * header. The SDK tries once and has no circuit breaker here; the send's `AbortSignal` reaches its
- * `fetch`. Tags are dropped (OCI has none). Opening makes no call.
+ * `fetch`. Tags are dropped (OCI has none). Opening makes no call; it loads the OCI SDK and
+ * `MailComposer` (its first send, or at start when it is eager).
  */
 export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
   /** The signal of the send on its way, for the fetch options of the SDK. */
   private readonly _signal = new AsyncLocalStorage<AbortSignal>();
   private _compartmentId = '';
+  /** The modules of the SDK and `MailComposer`, loaded by the first open. */
+  private _libraries: OracleLibraries | undefined;
 
   /** The setup of an OCI Email Delivery connection; `main` without a name. */
   static create(name?: string): EmailOracleSetup {
@@ -75,8 +89,9 @@ export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
   }
 
   /** Creates the SDK's client; makes no call (a policy allowing only to send reads nothing). */
-  protected open(): Promise<EmailDPClient> {
+  protected async open(): Promise<EmailDPClient> {
     const options = this.resolved();
+    const { common, email } = await this._load();
     const provider = new common.SimpleAuthenticationDetailsProvider(
       options.tenancyId,
       options.userId,
@@ -86,7 +101,7 @@ export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
       options.passphrase ?? null,
     );
     const signal = this._signal;
-    const client = new EmailDPClient(
+    const client = new email.EmailDPClient(
       { authenticationDetailsProvider: provider },
       {
         // A send that failed may have been delivered: sending again is the caller's choice.
@@ -106,7 +121,7 @@ export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
       client.endpoint = options.endpoint;
     }
     this._compartmentId = options.compartmentId;
-    return Promise.resolve(client);
+    return client;
   }
 
   protected disconnect(native: EmailDPClient): Promise<void> {
@@ -121,9 +136,10 @@ export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
   ): Promise<EmailSent> {
     this.refuseTemplate(wire);
     // The SDK signs only a string or a stream body; nodemailer's MIME is 7-bit ASCII.
+    const { email } = await this._load();
     const raw = (await this._mimeOf(wire)).toString('utf8');
     const request: requests.SubmitRawEmailRequest = {
-      contentType: requests.SubmitRawEmailRequest.ContentType.MessageRfc822,
+      contentType: email.requests.SubmitRawEmailRequest.ContentType.MessageRfc822,
       compartmentId: this._compartmentId,
       sender: wire.from.address,
       recipients: [...wire.recipients],
@@ -178,8 +194,29 @@ export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
     return this.isNetworkCode(code) ? EmailUnavailableError : undefined;
   }
 
+  /**
+   * Loads the OCI SDK and `MailComposer` once: an application whose connection never opens never
+   * loads them.
+   */
+  private async _load(): Promise<OracleLibraries> {
+    if (this._libraries === undefined) {
+      const [commonModule, email, composerModule] = await Promise.all([
+        import('oci-common'),
+        import('oci-emaildataplane'),
+        import('nodemailer/lib/mail-composer'),
+      ]);
+      this._libraries = {
+        common: commonModule.default,
+        email,
+        composer: composerModule.default,
+      };
+    }
+    return this._libraries;
+  }
+
   /** The message as MIME, written by nodemailer's `MailComposer`; `Bcc` only in the envelope. */
-  private _mimeOf(wire: WireContentEmail): Promise<Buffer> {
+  private async _mimeOf(wire: WireContentEmail): Promise<Buffer> {
+    const { composer: MailComposer } = await this._load();
     const mailbox = (a: WireAddress): string | { name: string; address: string } =>
       a.name === undefined ? a.address : { name: a.name, address: a.address };
     return new MailComposer({

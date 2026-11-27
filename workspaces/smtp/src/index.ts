@@ -7,5 +7,3 @@ export {
   type EmailSmtpNative,
   type EmailSmtpTransport,
 } from './smtp.ts';
-// The only nodemailer of the process; applications import it from here.
-export { default as nodemailer } from 'nodemailer';

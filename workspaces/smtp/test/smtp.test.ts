@@ -9,7 +9,8 @@ import {
   emails,
   type EmailMessage,
 } from '@leyyo/email';
-import { EMAIL_SMTP_CONFIG, EmailSmtp, EmailSmtpConfig, nodemailer } from '@leyyo/email-smtp';
+import { EMAIL_SMTP_CONFIG, EmailSmtp, EmailSmtpConfig } from '@leyyo/email-smtp';
+import { nodemailer } from '@leyyo/email-smtp/sdk';
 import { closedPort, startSmtp, type TestSmtp } from './smtp-server.ts';
 
 const servers: TestSmtp[] = [];
@@ -188,7 +189,7 @@ describe('refusals and failures', () => {
 });
 
 describe('package', () => {
-  test('[email-t202] the config reads EMAIL_SMTP_*; nodemailer is re-exported', () => {
+  test('[email-t202] the config reads EMAIL_SMTP_*; nodemailer is re-exported from /sdk', () => {
     assert.equal(EMAIL_SMTP_CONFIG, 'leyyo.email.smtp.EmailSmtpConfig');
     assert.equal(typeof EmailSmtpConfig, 'function');
     assert.equal(typeof nodemailer.createTransport, 'function');

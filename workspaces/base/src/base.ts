@@ -1,5 +1,8 @@
 import {
   BaseError,
+  config,
+  type ConnectionDirection,
+  type Connection,
   connections,
   DeveloperError,
   logger,
@@ -9,6 +12,7 @@ import {
   type HookSet,
   type SourceSettings,
 } from '@leyyo/core';
+import { EmailConfig } from './config/email.config.ts';
 import { EmailAuthenticationError } from './email-authentication.error.ts';
 import { EmailInvalidError } from './email-invalid.error.ts';
 import { EmailProviderError } from './email-provider.error.ts';
@@ -90,6 +94,12 @@ export interface EmailOptions {
    * provider may still deliver the message.
    */
   readonly callTimeoutMs?: number | undefined;
+  /**
+   * Whether the connection opens at start. Off by default: it opens on its first send (or ping),
+   * so its library is loaded and its client made only then, and a wrong secret shows there. Its
+   * config is still read and checked at start. `EMAIL_EAGER` wins over it.
+   */
+  readonly eager?: boolean | undefined;
 }
 
 /**
@@ -107,6 +117,17 @@ export interface EmailBaseLeyyo<O> {
   options(): O;
   /** What `.native(...)` gave the driver; `undefined` without it. */
   readonly library: unknown;
+  /**
+   * Reads the options and checks the sender, as an open would, without opening: the host calls it
+   * at start, so a wrong config stops the start also for a connection that opens later.
+   * @throws {ConfigLoadError}, {DeveloperError} `leyyo.email.wrong-config`, `leyyo.email.wrong-from`.
+   */
+  verify(): void;
+  /**
+   * Whether the connection opens at start: `EMAIL_EAGER`, else its own `eager`. Reads its options
+   * (after the config load).
+   */
+  isEager(): boolean;
 }
 
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
@@ -116,7 +137,8 @@ const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
  * (Resend, SendGrid, Postmark). `send` checks the message and turns it into a `WireEmail` before
  * the driver gets it, so every driver gets the same input and no invalid message reaches a
  * provider; the base gives every driver the same setup, lifecycle, health check, call limit,
- * metrics and error mapping. The lifecycle opens it at bootstrap and closes it at shutdown.
+ * metrics and error mapping. It opens on its first send (at bootstrap when it is eager) and the
+ * lifecycle closes it at shutdown.
  */
 export abstract class EmailBase<
   N = unknown,
@@ -144,6 +166,13 @@ export abstract class EmailBase<
     return { configure: (value) => setup.configure(value) };
   }
 
+  /**
+   * What the driver does with its provider: `outbound`, it only makes calls; nothing inbound is
+   * mounted on an e-mail connection (one is a developer error at start). Read by `EmailHost` to
+   * decide when the connection opens (`connections.start` of `@leyyo/core`).
+   */
+  static direction: ConnectionDirection = 'outbound';
+
   /** The name of the connection, unique among the e-mail connections of the process. */
   readonly name: string;
   /** The driver, e.g. `smtp`. */
@@ -153,8 +182,8 @@ export abstract class EmailBase<
   /** The connection's own hooks, from `.hook(...)` of its setup. */
   private readonly _emailHooks: HookSet<EmailHook> | undefined;
   private _emailResolved: O | undefined;
-  /** The sender of the options, checked when the connection opens. */
-  private _emailFrom: WireAddress | undefined;
+  /** The sender of the options, checked at start or on the first send; `null` before. */
+  private _emailFrom: WireAddress | undefined | null = null;
   private _emailLeyyo: EmailBaseLeyyo<O> | undefined;
   private _native: N | undefined;
   /** The connect on its way: a second `connect` joins it, `close` waits for it. */
@@ -198,8 +227,20 @@ export abstract class EmailBase<
    * @internal
    */
   get $leyyo(): EmailBaseLeyyo<O> {
-    this._emailLeyyo ??= { options: () => this.resolved(), library: this._emailLibrary };
+    this._emailLeyyo ??= {
+      options: () => this.resolved(),
+      library: this._emailLibrary,
+      verify: () => {
+        this._sender();
+      },
+      isEager: () => this._areaSettings()?.eager ?? this.resolved().eager === true,
+    };
     return this._emailLeyyo;
+  }
+
+  /** What the driver does with its provider: the `static direction` of its class. */
+  get direction(): ConnectionDirection {
+    return (this.constructor as { direction?: ConnectionDirection }).direction ?? 'outbound';
   }
 
   /**
@@ -214,8 +255,8 @@ export abstract class EmailBase<
         'The native client exists once the connection is open',
         {
           connection: this.name,
-          hint: 'The client of the library is made when the connection opens: at bootstrap, or by connect().',
-          fix: 'Read native after the application started (in a handler or an @OnReady hook), or await connection.connect() first.',
+          hint: 'The client of the library is made when the connection opens: on its first send, at bootstrap for an eager one, or by connect().',
+          fix: 'Await connection.connect() before reading native, read it after a send, or open the connection at start with .configure({ eager: true }) (EMAIL_EAGER=true).',
         },
       );
     }
@@ -233,19 +274,23 @@ export abstract class EmailBase<
    * Counted in `emailMetrics` by its outcome.
    * @throws {EmailInvalidError} for a wrong message, before anything is sent;
    * {EmailUnavailableError} when the connection is not open or down; the other error classes,
-   * mapped from the library's error.
+   * mapped from the library's error. A connection not open yet opens here (its first send);
+   * concurrent first sends share one open.
    */
   send(message: EmailMessage): Promise<EmailSent> {
-    return this._measure(async () => {
-      const wire = wireBuilder.build(message, this._emailFrom, this.name);
+    return this._measure(async (connection) => {
+      const wire = wireBuilder.build(message, this._sender(), this.name);
+      // Checked first: a wrong message never opens the connection.
+      await this._ensureOpen(connection);
       const native = this.getOpenNative('send');
       return this._within('send', (signal) => this.deliver(native, wire, signal));
     });
   }
 
   /**
-   * Opens the connection; the lifecycle calls it at bootstrap, after the config is loaded. Does
-   * nothing when it is open; a call while one opens waits for that one.
+   * Opens the connection: `EmailHost` calls it at bootstrap for an eager connection, else its first
+   * send does, after the config is loaded. Does nothing when it is open; a call while one opens
+   * waits for that one. The driver loads its library here.
    * @throws {DeveloperError} `leyyo.email.wrong-from` for a `from` of the options that is no
    * mailbox; {EmailUnavailableError} and the other error classes, mapped from the library's error.
    */
@@ -254,7 +299,7 @@ export abstract class EmailBase<
       return;
     }
     // A missing or wrong config is the config's error, never one of the provider.
-    this._emailFrom = this._fromOf(this.resolved().from);
+    this._sender();
     // One open at a time: concurrent calls share it, so the driver never opens two clients.
     const connecting = (this._emailConnecting ??= this._emailConnect());
     try {
@@ -296,13 +341,15 @@ export abstract class EmailBase<
 
   /**
    * The health check: the driver's cheapest call that proves the provider answers, within
-   * `callTimeoutMs`; a driver without one only checks that the connection is open.
+   * `callTimeoutMs`; a driver without one only checks that the connection is open. A connection not
+   * open yet opens here (the health check skips it while it was never opened).
    * @throws {EmailUnavailableError} when the connection is not open, and the other error classes,
    * mapped from the library's error.
    */
   async ping(): Promise<void> {
     const connection = connections.find('email', this.name);
     try {
+      await this._ensureOpen(connection);
       const native = this.getOpenNative('ping');
       await this._within('ping', (signal) => this.pingServer(native, signal));
       connection?.report();
@@ -438,7 +485,11 @@ export abstract class EmailBase<
     return Promise.resolve(native).then(() => undefined);
   }
 
-  /** Creates the client of the library and connects; reads the options. */
+  /**
+   * Creates the client of the library and connects; reads the options. A driver loads its library
+   * here (`await import(...)`, types with `import type`), so an application whose connection never
+   * opens never loads it.
+   */
   protected abstract open(): Promise<N>;
   /** Closes the client of the library. */
   protected abstract disconnect(native: N): Promise<void>;
@@ -471,6 +522,33 @@ export abstract class EmailBase<
   }
 
   /**
+   * The sender of the options, read and checked once.
+   * @throws {ConfigLoadError}, {DeveloperError} `leyyo.email.wrong-config`, `leyyo.email.wrong-from`.
+   */
+  private _sender(): WireAddress | undefined {
+    if (this._emailFrom === null) {
+      this._emailFrom = this._fromOf(this.resolved().from);
+    }
+    return this._emailFrom;
+  }
+
+  /** `EMAIL_EAGER`, once the config is loaded. */
+  private _areaSettings(): EmailConfig | undefined {
+    return config.isLoaded ? config.get(EmailConfig) : undefined;
+  }
+
+  /**
+   * Opens a connection left for its first use, through its state in `connections` (concurrent
+   * first uses share one open). One no host registered stays closed: the call fails with
+   * `EmailUnavailableError`.
+   */
+  private async _ensureOpen(connection: Connection | undefined): Promise<void> {
+    if (connection !== undefined && this._native === undefined) {
+      await connection.ensureOpen();
+    }
+  }
+
+  /**
    * The sender of the options, checked.
    * @throws {DeveloperError} `leyyo.email.wrong-from`.
    */
@@ -497,13 +575,15 @@ export abstract class EmailBase<
    * Runs a send: fails at once while an optional connection is known to be down (uncounted), maps the
    * library's errors, tells the connection the result and counts it in `emailMetrics`.
    */
-  private async _measure(work: () => Promise<EmailSent>): Promise<EmailSent> {
+  private async _measure(
+    work: (connection: Connection | undefined) => Promise<EmailSent>,
+  ): Promise<EmailSent> {
     const connection = connections.find('email', this.name);
     // Down: fails at once, before the message is even checked.
     connection?.assertUp();
     const startedAt = performance.now();
     try {
-      const sent = await work();
+      const sent = await work(connection);
       emailMetrics.measured(this.name, 'ok', (performance.now() - startedAt) / 1000);
       connection?.report();
       return sent;
