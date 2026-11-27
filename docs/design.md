@@ -2,7 +2,7 @@
 
 E-mail senders of the Leyyo platform: SMTP servers and the HTTP APIs of e-mail providers, in the
 same shape as the other leyyo data-source repos (`dsr`): a named connection set up with
-`.configure(...)`, opened and closed by the lifecycle, in a pool and in DI, with a health check,
+`.configure(...)`, opened on its first send (at start when eager) and closed by the lifecycle, in a pool and in DI, with a health check,
 metrics and mapped errors. Decided 2026-11-21.
 
 ## Packages
@@ -52,9 +52,10 @@ metrics and mapped errors. Decided 2026-11-21.
   `AbortSignal` that aborts at the end of `callTimeoutMs` (1 minute by default, `0` off): the base
   fails the call with `EmailTimeoutError` then, whatever the driver does after, and the driver
   passes the signal on so its request stops too.
-- The options every driver shares: `from`, `connectTimeoutMs` (enforced by the driver's library),
-  `callTimeoutMs`. There is no config class in the base; each driver has its own
-  (`EMAIL_{DRIVER}_*`, `dsr.3.3`) with these fields.
+- The options every driver shares: `from`, `eager`, `connectTimeoutMs` (enforced by the driver's
+  library), `callTimeoutMs`. Each driver has its own config (`EMAIL_{DRIVER}_*`, `dsr.3.3`) with
+  these fields; the base's only config is `EmailConfig`, `EMAIL_EAGER`, which wins over `eager`
+  (decision 31).
 - Errors, one class each: `EmailUnavailableError` (503, the only one that marks an optional
   connection down), `EmailAuthenticationError` (500, a setup problem), `EmailQuotaError` (429),
   `EmailTimeoutError` (504), `EmailRejectedError` (422, the provider refused this message),
@@ -73,7 +74,7 @@ metrics and mapped errors. Decided 2026-11-21.
 1. **E-mail is a data-source area** (2026-11-21, `prv.6.1`): named connections (`main`, `alerts`,
    `marketing`), several providers side by side, not one provider of the application.
 2. **SMTP through nodemailer**: the standard SMTP client of Node.js (pooling, TLS, DKIM, the
-   encoding of headers and attachments); `@leyyo/email-smtp` installs it and re-exports it.
+   encoding of headers and attachments); `@leyyo/email-smtp` installs it and re-exports it from `@leyyo/email-smtp/sdk` (decision 31).
 3. **HTTP providers without their SDKs**: Resend, SendGrid, Postmark, Mailgun, Brevo, Mailjet,
    SparkPost and Mailtrap are called through `HttpClient` of `@leyyo/http`, like `@leyyo/columnar-druid`. Their APIs are one or two
    JSON calls; the SDKs would bring their own HTTP stacks, retries and error shapes, and none of
@@ -327,6 +328,17 @@ accounts/{accountId}/email/sending/send` of the API v4 with the API token as a b
     signatures with the API signing key, RSA-SHA256 over chosen headers) is not among the signers of
     `@leyyo/http-signers` 0.1, so `@leyyo/email-oracle` stays on `oci-emaildataplane` (decision
     24). A signer of it in leyyo/http-mono would bring the driver to `HttpClient`.
+31. **Opened on the first send** (2026-11-27, the leyyo `dsr.3.8` rule): a connection opens on
+    its first `send` or `ping`, not at start, so an application that never sends loads no library
+    or SDK (nodemailer, the AWS SDK, the OCI SDK, `MailComposer`), each loaded in the driver's
+    `open()`. A wrong secret then shows on the first send; the start still reads the config and
+    checks `from` of every connection (`$leyyo.verify()` in `EmailHost`), so a wrong setup never
+    waits for a send. The driver's `direction` is `outbound`; `eager` (option), `EMAIL_{DRIVER}_EAGER`
+    and `EMAIL_EAGER` (for every connection, it wins) open it at start through
+    `connections.start` of `@leyyo/core`. Concurrent first sends share one open; a message refused
+    as invalid never opens it. The health check answers `UP` with `{ connection: 'idle' }` until
+    the first open. A library a driver loads this way is re-exported only from its `/sdk` subpath
+    (`@leyyo/email-smtp/sdk`), so the main entry never loads it.
 
 ## Drivers
 
@@ -336,8 +348,9 @@ accounts/{accountId}/email/sending/send` of the API v4 with the API token as a b
   when the server offers it, implicit TLS with `secure`. `connectTimeoutMs` (10 s) is nodemailer's
   `connectionTimeout` and `greetingTimeout`, `callTimeoutMs` also its `socketTimeout`; `0` leaves
   nodemailer's own limits.
-- `open()` creates the transport and `verify()`s it (connect, greeting, STARTTLS, login), so a
-  wrong host or password stops the start; `ping` verifies again; `disconnect` closes the pool.
+- `open()` loads nodemailer, creates the transport and `verify()`s it (connect, greeting,
+  STARTTLS, login), so a wrong host or password fails the open (at start when eager, else the
+  first send); `ping` verifies again; `disconnect` closes the pool.
 - Addresses go to nodemailer as `{ name, address }`, so it encodes a name that is not ASCII
   (RFC 2047); the envelope is `wire.recipients`, so `bcc` never shows in a header.
 - **Tags**: SMTP has none. They are dropped unless `tagsHeader` names the header the relay reads
@@ -440,8 +453,8 @@ passed on, the provider's own error first and `classOfStatus` after it).
   sends; 2026-11-22). `EMAIL_AZURE_LOGIN_URL` gave way to `EMAIL_AZURE_AUTHORITY_HOST`. A given
   `tenantId` is checked to be an id or a domain. The errors of `@azure/identity` are told by name:
   a network code in them is `EmailUnavailableError`, the rest `EmailAuthenticationError`.
-- Connect takes the first token within `connectTimeoutMs` (a wrong tenant, client or secret stops
-  the start); the mailbox shows only at the first send (decision 11: no Graph call every
+- Connect takes the first token within `connectTimeoutMs` (a wrong tenant, client or secret fails
+  the open); the mailbox shows only at the first send (decision 11: no Graph call every
   `Mail.Send` app may make). `ping` asks the token provider again.
 - One body: the HTML when given, else the text; the text alternative of a message with both is
   not sent. Attachments as `fileAttachment` (base64, `isInline` and `contentId` for inline

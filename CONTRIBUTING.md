@@ -22,8 +22,13 @@ package's `src/namespace.ts` (`FQN.of('X')`, prefix `leyyo.email`), made with `l
 - E-mail senders are data sources (the leyyo `dsr` rule, `prv.6.1`): a driver `Email{Driver}`
   extends `EmailBase`, its setup `EmailSetup` (`.configure(...)`, `.native(...)`, `.optional()`,
   `.hook(...)`, `.attach()`); its config `Email{Driver}Config` (`EMAIL_{DRIVER}_*`, with `FROM`
-  for the default sender) is on demand. A driver reads its options when it opens, never in its
-  constructor.
+  for the default sender, `EAGER`) is on demand. A driver reads its options when it opens, never
+  in its constructor.
+- A connection opens on its first `send` or `ping` (the leyyo `dsr.3.8` rule); `EmailHost` checks
+  the config and the sender of every connection at start (`$leyyo.verify()`) and opens only the
+  eager ones (`eager`, `EMAIL_{DRIVER}_EAGER`, `EMAIL_EAGER` of `EmailConfig`, which wins). A driver
+  loads its library or SDK in `open()` (`await import(...)`, types through `import type`), never at
+  the top of a module, so importing the package loads none.
 - The base checks and normalizes every message (`WireEmail`) before a driver sees it; a driver
   never checks a message again and never sends one the base did not build. It implements `open`,
   `disconnect`, `deliver(native, wire, signal)`, `errorClassOf` and, when the provider has a free
@@ -31,8 +36,9 @@ package's `src/namespace.ts` (`FQN.of('X')`, prefix `leyyo.email`), made with `l
 - HTTP providers are called through `HttpClient` of `@leyyo/http` (`shouldSendCorrelationId`,
   `shouldPropagate` and `shouldSendToken` off but for the provider's own key), never through the
   provider's SDK; `classOfStatus(status)` of the base maps the statuses after the provider's own
-  error names. SMTP is nodemailer, installed and re-exported by its driver only (the Gmail and
-  Oracle drivers use its `MailComposer` for MIME). A provider whose API signs every request in the
+  error names. SMTP is nodemailer, installed by its driver and re-exported only from its `/sdk`
+  subpath (`@leyyo/email-smtp/sdk`), never from the main entry (the Gmail and Oracle drivers load
+  its `MailComposer` in `open()` for MIME). A provider whose API signs every request in the
   `Authorization` header goes through `HttpClient` too, with its `signer` from
   `@leyyo/http-signers` (`docs/design.md` decision 15): Tencent Cloud (`tencentCloudSigner`), ACS
   (`azureHmacSigner`), Alibaba Cloud (`alibabaCloudSigner`); a bearer token goes through

@@ -30,7 +30,7 @@ import { Injectable } from '@leyyo/core';
 import { InjectEmail, type EmailBase } from '@leyyo/email';
 import { EMAIL_SMTP_CONFIG, EmailSmtp } from '@leyyo/email-smtp';
 
-EmailSmtp.configure(EMAIL_SMTP_CONFIG); // `main`, EMAIL_SMTP_*, opens at bootstrap
+EmailSmtp.configure(EMAIL_SMTP_CONFIG); // `main`, EMAIL_SMTP_*, opens on its first send
 
 @Injectable()
 class RentalMailer {
@@ -48,13 +48,13 @@ class RentalMailer {
 }
 ```
 
-| Member                                          | What it does                                             |
-| ----------------------------------------------- | -------------------------------------------------------- |
-| `send(message)`                                 | checks the message, sends it, answers `EmailSent`        |
-| `connect()`, `close()`                          | the lifecycle calls them (`EmailHost`)                   |
-| `ping()`                                        | the health check, the driver's cheapest call             |
-| `native`, `mapError(e, op?)`                    | the library's client; its errors turned into the classes |
-| `emails.get(name?)`, `emails.get(Class, name?)` | the connection of a name, typed by its class             |
+| Member                                          | What it does                                                                    |
+| ----------------------------------------------- | ------------------------------------------------------------------------------- |
+| `send(message)`                                 | checks the message, sends it, answers `EmailSent`                               |
+| `connect()`, `close()`                          | the first send or the lifecycle opens it; the lifecycle closes it (`EmailHost`) |
+| `ping()`                                        | the health check, the driver's cheapest call                                    |
+| `native`, `mapError(e, op?)`                    | the library's client, once open; its errors turned into the classes             |
+| `emails.get(name?)`, `emails.get(Class, name?)` | the connection of a name, typed by its class                                    |
 
 ## Messages
 
@@ -125,9 +125,42 @@ await delayedJobs.cancel(id); // or reschedule(id, { delayMs })
 - With `records` the message is not sent once its records are gone, in the trash or moved on
   (`@leyyo/delayed-entity`, loaded only then).
 
+## When a connection opens
+
+A connection opens on its first `send` (or `ping`), not at start: the driver loads its library
+and makes its client only then, so an application whose connection never sends never loads the
+library, and a wrong secret or an unreachable provider shows on that first send. Concurrent first
+sends share one open; a message that `send` refuses (`EmailInvalidError`) never opens it.
+
+The start still reads and checks the config of every connection, opened or not: a config that
+does not load, a wrong option (`leyyo.email.wrong-config`) or a `from` that is no mailbox
+(`leyyo.email.wrong-from`) stops it. The checks a driver makes when it opens (an account id, a
+tenant, a region, its credentials) run on that first send.
+
+`native` throws a `DeveloperError` while the connection is not open: await `connect()` first, or
+read it after a send. To open a connection at start, so a wrong key fails the deploy instead of
+the first send:
+
+```ts
+EmailSmtp.configure(EMAIL_SMTP_CONFIG); // with EMAIL_SMTP_EAGER=true, or EMAIL_EAGER=true
+EmailSmtp.named('alerts').configure({
+  host: 'smtp.velo.example',
+  from: 'alerts@velo.example',
+  eager: true,
+});
+```
+
+| Key                    | Default | What it does                                                                                      |
+| ---------------------- | ------- | ------------------------------------------------------------------------------------------------- |
+| `eager` (option)       | `false` | this connection opens at start                                                                    |
+| `EMAIL_{DRIVER}_EAGER` | unset   | the same, from the config of a connection (`EMAIL_SMTP_EAGER`)                                    |
+| `EMAIL_EAGER`          | unset   | every e-mail connection opens at start (`true`) or on its first send (`false`); it wins over both |
+
+`EMAIL_EAGER` is read by `EmailConfig` (FQN `EMAIL_CONFIG`, `leyyo.email.EmailConfig`).
+
 ## Options and limits
 
-The options every driver shares: `from`, `connectTimeoutMs` (the driver's default) and
+The options every driver shares: `from`, `eager` (above), `connectTimeoutMs` (the driver's default) and
 `callTimeoutMs`, how long one send or ping may take, `EMAIL_CALL_TIMEOUT_MS` (1 minute) by
 default, `0` for no limit. At the end of it the driver's `AbortSignal` aborts and the send fails
 with `EmailTimeoutError`; the provider may still deliver the message.
@@ -166,21 +199,23 @@ or `close`.
 
 ## Optional connections
 
-Every connection is required: one that cannot open at bootstrap stops the start. A connection
-the application can run without says so where it is defined:
+Every connection is required: an eager one that cannot open at start stops the start, and one
+that opens on its first send fails that send with the error of its open (the next send tries
+again). A connection the application can run without says so where it is defined:
 
 ```ts
 EmailSmtp.named('alerts').configure(EMAIL_SMTP_CONFIG).optional();
 ```
 
-When it cannot open, it is logged once as down and tried again in the background; its sends fail
+When it cannot open (at start or on its first send), it is logged once as down and tried again in the background; its sends fail
 at once with `EmailUnavailableError` until it is back. A send that fails with
 `EmailUnavailableError` marks it down the same way; the other classes fail that send only.
 
 ## Health and metrics
 
 `EmailHost` gives every connection a non-critical health check, `email-<name>` (`ping()`), in
-`healthChecks` of `@leyyo/core`, and `emailMetrics` measures every send through `metricFactory`:
+`healthChecks` of `@leyyo/core`; while the connection was never opened the check does not run and
+answers `UP` with `{ connection: 'idle' }`, so readiness does not wait for a first send. `emailMetrics` measures every send through `metricFactory`:
 `email_sent_total{connection, outcome}` and `email_send_duration_seconds{connection, outcome}`;
 `outcome` is `ok`, `invalid`, `rejected`, `quota`, `timeout`, `unavailable`, `authentication` or
 `error`. Never an address, a subject or a tag.

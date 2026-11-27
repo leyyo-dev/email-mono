@@ -62,17 +62,27 @@ EmailSmtp.named('alerts')
 | `from`             | `FROM`               | none                | the sender of the messages that give none                                   |
 | `connectTimeoutMs` | `CONNECT_TIMEOUT_MS` | 10 s                | connecting and the greeting (`connectionTimeout`, `greetingTimeout`)        |
 | `callTimeoutMs`    | `CALL_TIMEOUT_MS`    | 1 minute            | one send or ping; also nodemailer's `socketTimeout`; `0` for no limit       |
+| `eager`            | `EAGER`              | `false`             | open at start, not on the first send; `EMAIL_EAGER` wins                    |
 
 `host`, `port`, `secure`, `user`, `password` and `pool` are sealed: they never change while the
 application runs. `.native(...)` takes nodemailer's SMTP and pool options (`tls`, `dkim`, `name`,
 `maxConnections`, `rateLimit`, `maxRequeues`, `logger`); the options above win over it, and the
 start warns about a key it overrides (`host`, `port`, `secure`, `auth`, `pool`, `url`, `service`,
-the three timeouts). `nodemailer` is re-exported: the only copy of the process.
+the three timeouts).
+
+nodemailer is loaded when the connection opens (its first send, or at start when it is eager), so
+importing `@leyyo/email-smtp` loads no nodemailer. An application that needs nodemailer itself
+takes it from the `/sdk` subpath, the only copy of the process; the main entry no longer exports it,
+so an import of `nodemailer` from `@leyyo/email-smtp` must change to:
+
+```ts
+import { nodemailer } from '@leyyo/email-smtp/sdk';
+```
 
 ## How it sends
 
 - **Connect**: the transport is created and checked with nodemailer's `verify()` (connect,
-  greeting, STARTTLS, login), so a wrong host or password stops the start. `ping` verifies again.
+  greeting, STARTTLS, login), so a wrong host or password fails the open (at start when the connection is eager, else on its first send). `ping` verifies again.
 - **Message**: the addresses go to nodemailer as `{ name, address }`, so it encodes a name that is
   not ASCII (RFC 2047); the envelope is `wire.recipients`, so `bcc` is in the envelope and never in
   a header. Attachments keep their `cid` for inline images; the message's headers are written as

@@ -59,6 +59,7 @@ EmailAlibaba.configure(EMAIL_ALIBABA_CONFIG); // `main`, EMAIL_ALIBABA_*
 | `unsubscribeLinkType`    | `UNSUBSCRIBE_LINK_TYPE`    | DirectMail's               | `disabled` or `default` (`UnSubscribeLinkType`)           |
 | `unsubscribeFilterLevel` | `UNSUBSCRIBE_FILTER_LEVEL` | DirectMail's               | `disabled`, `default`, `mailfrom`, `mailfrom_domain`, ... |
 | `callTimeoutMs`          | `CALL_TIMEOUT_MS`          | 1 minute                   | one send; also the client's limit; `0` for none           |
+| `eager`                  | `EAGER`                    | `false`                    | open at start, not on the first send; `EMAIL_EAGER` wins  |
 
 The keys and the address are sealed; the keys are secrets. The address names the region
 (signature V3 has no `RegionId`; `regionId` of 0.1 is gone). Sender addresses and their

@@ -46,21 +46,22 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailBrevo.configure(EMAIL_BREVO_CONFIG); // `main`, EMAIL_BREVO_*
 ```
 
-| Option             | `EMAIL_BREVO_*`      | Default                 | What it is                                              |
-| ------------------ | -------------------- | ----------------------- | ------------------------------------------------------- |
-| `apiKey`           | `API_KEY`            | required                | the API key, `api-key`                                  |
-| `baseUrl`          | `BASE_URL`           | `https://api.brevo.com` | the address of the API (a proxy, a test)                |
-| `from`             | `FROM`               | none                    | the sender of the messages that give none               |
-| `connectTimeoutMs` | `CONNECT_TIMEOUT_MS` | 10 s                    | the check of the key at connect                         |
-| `callTimeoutMs`    | `CALL_TIMEOUT_MS`    | 1 minute                | one send or ping; also the client's limit; `0` for none |
+| Option             | `EMAIL_BREVO_*`      | Default                 | What it is                                               |
+| ------------------ | -------------------- | ----------------------- | -------------------------------------------------------- |
+| `apiKey`           | `API_KEY`            | required                | the API key, `api-key`                                   |
+| `baseUrl`          | `BASE_URL`           | `https://api.brevo.com` | the address of the API (a proxy, a test)                 |
+| `from`             | `FROM`               | none                    | the sender of the messages that give none                |
+| `connectTimeoutMs` | `CONNECT_TIMEOUT_MS` | 10 s                    | the check of the key at connect                          |
+| `callTimeoutMs`    | `CALL_TIMEOUT_MS`    | 1 minute                | one send or ping; also the client's limit; `0` for none  |
+| `eager`            | `EAGER`              | `false`                 | open at start, not on the first send; `EMAIL_EAGER` wins |
 
 `apiKey` and `baseUrl` are sealed. The client sends no correlation id, no baggage and no
 `Authorization`: only the key in its own header.
 
 ## How it sends
 
-- **Connect** reads the account of the key (`GET /v3/account`, free), so a wrong key stops the
-  start; `ping` reads it again.
+- **Connect** reads the account of the key (`GET /v3/account`, free), so a wrong key
+  fails the open (at start when the connection is eager, else on its first send); `ping` reads it again.
 - **Body**: `sender`, `to`, `cc`, `bcc` and `replyTo` as `{ email, name }`, `subject`,
   `htmlContent`, `textContent`, `attachment` (`name` and `content` in base64), `headers` and
   `tags` (all of them).

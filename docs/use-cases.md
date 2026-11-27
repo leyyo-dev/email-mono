@@ -221,14 +221,16 @@ delivered, so sending again is the caller's choice (a queue).
 **In NestJS.** The SDK client is built without a call; the first send finds the problem.
 
 **What Leyyo offers.** A driver checks its key at connect when every key that can send may read
-something (Postmark's server, SendGrid's scopes, Brevo's account, an SMTP login), and a refused
-one stops the start with `EmailAuthenticationError`. A setup that cannot work (no endpoint, a
+something (Postmark's server, SendGrid's scopes, Brevo's account, an SMTP login). A connection
+opens on its first send unless it is eager, so the deploy that wants the key checked at start opens
+its connections there (`eager: true`, `EMAIL_{DRIVER}_EAGER=true` or `EMAIL_EAGER=true`); a refused
+key then stops the start with `EmailAuthenticationError`. A setup that cannot work (no endpoint, a
 tenant that is no id, a region that does not exist, an account id that could leave the URL path)
 is a `DeveloperError` before any call.
 
 **What it brings.**
 
-- A bad key fails the deploy's readiness, not a customer's payment.
+- With eager connections, a bad key fails the deploy's readiness, not a customer's payment.
 - An unreachable provider stops the connect as `EmailUnavailableError`; an optional connection
   starts down and recovers.
 
@@ -351,3 +353,29 @@ requires the static key.
 **email-u21** email-t187, email-t193, email-t222, email-t226
 
 **email-d245** email-t194, email-t228
+
+## A mail library loaded only when the service sends (2026-11-27)
+
+**Situation.** A service has an alerts connection on SMTP and a receipts connection on Amazon SES,
+but most of its pods (workers, jobs, the admin API) never send a mail. Each pod still loads
+nodemailer and the AWS SDK at start and opens both connections, and a pod whose SES role is wrong
+fails to start although it never sends.
+
+**In NestJS.** The mailer module and the SDK clients are built when the module is imported, at
+start; making them lazy means a provider factory written by hand for each.
+
+**What Leyyo offers.** A connection opens on its first `send` (or `ping`), and its driver loads its
+library or SDK only then; concurrent first sends share one open. The start still reads the config
+and checks the sender of every connection, so a wrong setup never waits for a send. The health
+check answers `UP` with `{ connection: 'idle' }` until the first open. `eager: true`,
+`EMAIL_{DRIVER}_EAGER` or `EMAIL_EAGER` (for every connection, it wins) opens a connection at
+start instead. An application that uses nodemailer itself imports it from
+`@leyyo/email-smtp/sdk`.
+
+**What it brings.**
+
+- Pods that never send load no mail library and make no connection.
+- A config mistake still stops the start; only the provider's answer waits for the first send.
+- Operations open every connection at start with one key, without a code change.
+
+**email-u253** email-t249, email-t250, email-t251, email-t252, email-t202

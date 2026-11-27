@@ -54,6 +54,7 @@ EmailSparkpost.configure(EMAIL_SPARKPOST_CONFIG); // `main`, EMAIL_SPARKPOST_*
 | `baseUrl`       | `BASE_URL`          | `https://api.sparkpost.com` | the address of the API; `https://api.eu.sparkpost.com` for EU |
 | `from`          | `FROM`              | none                        | the sender of the messages that give none                     |
 | `callTimeoutMs` | `CALL_TIMEOUT_MS`   | 1 minute                    | one send; also the client's limit; `0` for none               |
+| `eager`         | `EAGER`             | `false`                     | open at start, not on the first send; `EMAIL_EAGER` wins      |
 
 `apiKey` and `baseUrl` are sealed. The client sends no correlation id and no baggage: only the
 key. SparkPost takes the key as the whole `Authorization` header or as the user of Basic

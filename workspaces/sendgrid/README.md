@@ -54,6 +54,7 @@ EmailSendgrid.named('marketing').configure(EMAIL_SENDGRID_CONFIG); // EMAIL_SEND
 | `from`             | `FROM`               | none                       | the sender of the messages that give none                |
 | `connectTimeoutMs` | `CONNECT_TIMEOUT_MS` | 10 s                       | the check of the key at connect                          |
 | `callTimeoutMs`    | `CALL_TIMEOUT_MS`    | 1 minute                   | one send or ping; also the client's limit; `0` for none  |
+| `eager`            | `EAGER`              | `false`                    | open at start, not on the first send; `EMAIL_EAGER` wins |
 
 `apiKey` and `baseUrl` are sealed. The client sends no correlation id and no baggage: only the key.
 

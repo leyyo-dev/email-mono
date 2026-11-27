@@ -47,14 +47,15 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailPostmark.configure(EMAIL_POSTMARK_CONFIG); // `main`, EMAIL_POSTMARK_*
 ```
 
-| Option             | `EMAIL_POSTMARK_*`   | Default                       | What it is                                              |
-| ------------------ | -------------------- | ----------------------------- | ------------------------------------------------------- |
-| `serverToken`      | `SERVER_TOKEN`       | required                      | the server token, `X-Postmark-Server-Token`             |
-| `messageStream`    | `MESSAGE_STREAM`     | Postmark's `outbound`         | the message stream (`broadcast` for bulk)               |
-| `baseUrl`          | `BASE_URL`           | `https://api.postmarkapp.com` | the address of the API (a proxy, a test)                |
-| `from`             | `FROM`               | none                          | the sender of the messages that give none               |
-| `connectTimeoutMs` | `CONNECT_TIMEOUT_MS` | 10 s                          | the check of the token at connect                       |
-| `callTimeoutMs`    | `CALL_TIMEOUT_MS`    | 1 minute                      | one send or ping; also the client's limit; `0` for none |
+| Option             | `EMAIL_POSTMARK_*`   | Default                       | What it is                                               |
+| ------------------ | -------------------- | ----------------------------- | -------------------------------------------------------- |
+| `serverToken`      | `SERVER_TOKEN`       | required                      | the server token, `X-Postmark-Server-Token`              |
+| `messageStream`    | `MESSAGE_STREAM`     | Postmark's `outbound`         | the message stream (`broadcast` for bulk)                |
+| `baseUrl`          | `BASE_URL`           | `https://api.postmarkapp.com` | the address of the API (a proxy, a test)                 |
+| `from`             | `FROM`               | none                          | the sender of the messages that give none                |
+| `connectTimeoutMs` | `CONNECT_TIMEOUT_MS` | 10 s                          | the check of the token at connect                        |
+| `callTimeoutMs`    | `CALL_TIMEOUT_MS`    | 1 minute                      | one send or ping; also the client's limit; `0` for none  |
+| `eager`            | `EAGER`              | `false`                       | open at start, not on the first send; `EMAIL_EAGER` wins |
 
 `serverToken`, `messageStream` and `baseUrl` are sealed. The client sends no correlation id, no
 baggage and no `Authorization`: only the server token in its own header. Postmark's test token
@@ -62,8 +63,8 @@ baggage and no `Authorization`: only the server token in its own header. Postmar
 
 ## How it sends
 
-- **Connect** reads the server of the token (`GET /server`, free), so a wrong token stops the
-  start; `ping` reads it again.
+- **Connect** reads the server of the token (`GET /server`, free), so a wrong token
+  fails the open (at start when the connection is eager, else on its first send); `ping` reads it again.
 - **Body**: `From`, `To`, `Cc`, `Bcc` (each one string of `"Name" <address>`, comma-separated),
   `ReplyTo`, `Subject`, `HtmlBody`, `TextBody`, `Headers` (`[{ Name, Value }]`), `Attachments`
   (`Name`, `Content` in base64, `ContentType`, `application/octet-stream` when missing, and

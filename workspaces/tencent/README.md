@@ -60,6 +60,7 @@ EmailTencent.configure(EMAIL_TENCENT_CONFIG); // `main`, EMAIL_TENCENT_*
 | `triggerType`   | `TRIGGER_TYPE`    | Tencent's (`0`)                   | `1` for triggered messages (codes, receipts), `0` for others                    |
 | `unsubscribe`   | `UNSUBSCRIBE`     | Tencent's                         | the language of the unsubscribe link Tencent adds, `0` none                     |
 | `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute                          | one send; also the client's limit; `0` for none                                 |
+| `eager`         | `EAGER`           | `false`                           | open at start, not on the first send; `EMAIL_EAGER` wins                        |
 
 The key, the region and the endpoint are sealed; the key is a secret. An account of Tencent Cloud
 International uses `EMAIL_TENCENT_INTL_ENDPOINT` (`https://ses.intl.tencentcloudapi.com`; its

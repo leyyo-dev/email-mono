@@ -61,6 +61,7 @@ EmailAzure.configure(EMAIL_AZURE_CONFIG); // `main`, EMAIL_AZURE_*
 | `graphUrl`                  | `GRAPH_URL`                   | `https://graph.microsoft.com/v1.0/` | the address of Graph (a national cloud, a test)          |
 | `connectTimeoutMs`          | `CONNECT_TIMEOUT_MS`          | 10 s                                | the first token, at connect                              |
 | `callTimeoutMs`             | `CALL_TIMEOUT_MS`             | 1 minute                            | one send; also the client's limit; `0` for none          |
+| `eager`                     | `EAGER`                       | `false`                             | open at start, not on the first send; `EMAIL_EAGER` wins |
 
 The credential options are those of `@leyyo/cloud-azure`: one source at most (a client secret
 or certificate with `tenantId` and `clientId`, a federated token file, a managed identity);
@@ -93,7 +94,7 @@ sends no correlation id and no baggage: only the token. National clouds take bot
   writes no token code. The token requests go through `@azure/identity`'s own HTTP pipeline, not
   the http-client provider.
 - **Connect** takes the first token within `connectTimeoutMs`, so a wrong tenant, client or secret
-  stops the start. It cannot check the mailbox: Graph has no call that every `Mail.Send` app may
+  fails the open (at start when the connection is eager, else on its first send). It cannot check the mailbox: Graph has no call that every `Mail.Send` app may
   make, so a wrong mailbox shows at the first send. **`ping`** asks the token provider again: the
   kept token, or a new one when it is due.
 - **Sender**: `POST users/{from}/sendMail`, where `from` is the message's sender, else the

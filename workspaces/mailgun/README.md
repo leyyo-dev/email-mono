@@ -55,6 +55,7 @@ EmailMailgun.configure(EMAIL_MAILGUN_CONFIG); // `main`, EMAIL_MAILGUN_*
 | `baseUrl`       | `BASE_URL`        | `https://api.mailgun.net` | the address of the API; `https://api.eu.mailgun.net` in EU |
 | `from`          | `FROM`            | none                      | the sender of the messages that give none                  |
 | `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute                  | one send; also the client's limit; `0` for none            |
+| `eager`         | `EAGER`           | `false`                   | open at start, not on the first send; `EMAIL_EAGER` wins   |
 
 `apiKey`, `domain` and `baseUrl` are sealed. The client sends no correlation id and no baggage:
 only the key, as Basic authentication with the user `api`. A domain created in Mailgun's EU region

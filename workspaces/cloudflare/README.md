@@ -48,16 +48,17 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailCloudflare.configure(EMAIL_CLOUDFLARE_CONFIG); // `main`, EMAIL_CLOUDFLARE_*
 ```
 
-| Option          | `EMAIL_CLOUDFLARE_*` | Default                                 | What it is                                      |
-| --------------- | -------------------- | --------------------------------------- | ----------------------------------------------- |
-| `apiToken`      | `API_TOKEN`          | required                                | an API token allowed to send e-mail (a secret)  |
-| `accountId`     | `ACCOUNT_ID`         | required                                | the id of the Cloudflare account                |
-| `baseUrl`       | `BASE_URL`           | `https://api.cloudflare.com/client/v4/` | the address of the API (a test server)          |
-| `from`          | `FROM`               | none                                    | the sender of the messages that give none       |
-| `callTimeoutMs` | `CALL_TIMEOUT_MS`    | 1 minute                                | one send; also the client's limit; `0` for none |
+| Option          | `EMAIL_CLOUDFLARE_*` | Default                                 | What it is                                               |
+| --------------- | -------------------- | --------------------------------------- | -------------------------------------------------------- |
+| `apiToken`      | `API_TOKEN`          | required                                | an API token allowed to send e-mail (a secret)           |
+| `accountId`     | `ACCOUNT_ID`         | required                                | the id of the Cloudflare account                         |
+| `baseUrl`       | `BASE_URL`           | `https://api.cloudflare.com/client/v4/` | the address of the API (a test server)                   |
+| `from`          | `FROM`               | none                                    | the sender of the messages that give none                |
+| `callTimeoutMs` | `CALL_TIMEOUT_MS`    | 1 minute                                | one send; also the client's limit; `0` for none          |
+| `eager`         | `EAGER`              | `false`                                 | open at start, not on the first send; `EMAIL_EAGER` wins |
 
-Every option but `from` and the limit is sealed; an account id that is not letters and digits stops
-the start (`leyyo.email.cloudflare.invalid-account`). The client sends no correlation id and no
+Every option but `from` and the limit is sealed; an account id that is not letters and digits
+fails the open (at start when the connection is eager, else on its first send) (`leyyo.email.cloudflare.invalid-account`). The client sends no correlation id and no
 baggage: only the token, as `Authorization: Bearer ...`.
 
 ## How it sends

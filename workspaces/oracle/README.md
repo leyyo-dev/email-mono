@@ -59,6 +59,7 @@ EmailOracle.configure(EMAIL_ORACLE_CONFIG); // `main`, EMAIL_ORACLE_*
 | `endpoint`      | `ENDPOINT`        | the region's | `https://cell0.submit.email.{region}.oci.oraclecloud.com` (a test) |
 | `from`          | `FROM`            | none         | the sender of the messages that give none (an approved sender)     |
 | `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute     | one send; `0` for no limit                                         |
+| `eager`         | `EAGER`           | `false`      | open at start, not on the first send; `EMAIL_EAGER` wins           |
 
 Every option but `from` and the limit is sealed. The driver reads no `~/.oci/config` and uses no
 instance or resource principal; it takes the API signing key from its options.
@@ -82,7 +83,9 @@ instance or resource principal; it takes the API signing key from its options.
   that reads the send's `AbortSignal`, so a send the base gave up on stops. It logs to the console
   when a request fails after its attempts.
 - **Connect** makes no call: a policy that allows only sending reads nothing else; `ping` only
-  checks that the connection is open. `close` closes the SDK's client.
+  checks that the connection is open. `close` closes the SDK's client. The driver loads the OCI SDK
+  (`oci-common`, `oci-emaildataplane`) and nodemailer's `MailComposer` when the connection opens
+  (its first send, or at start when it is eager), so importing the package loads neither.
 - **Tags**: OCI has none; they are dropped.
 - **Answer**: the `envelopeId` of the submission is the `messageId`; every recipient is `accepted`
   but the `suppressedRecipients` (OCI's suppression list).

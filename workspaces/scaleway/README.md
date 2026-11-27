@@ -50,14 +50,15 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailScaleway.configure(EMAIL_SCALEWAY_CONFIG); // `main`, EMAIL_SCALEWAY_*
 ```
 
-| Option          | `EMAIL_SCALEWAY_*` | Default                    | What it is                                        |
-| --------------- | ------------------ | -------------------------- | ------------------------------------------------- |
-| `secretKey`     | `SECRET_KEY`       | required                   | the secret key of an API key (a secret)           |
-| `projectId`     | `PROJECT_ID`       | required                   | the project of the domain (`project_id`)          |
-| `region`        | `REGION`           | `fr-par`                   | the region (Transactional Email runs in `fr-par`) |
-| `baseUrl`       | `BASE_URL`         | `https://api.scaleway.com` | the address of the API (a test server)            |
-| `from`          | `FROM`             | none                       | the sender of the messages that give none         |
-| `callTimeoutMs` | `CALL_TIMEOUT_MS`  | 1 minute                   | one send; also the client's limit; `0` for none   |
+| Option          | `EMAIL_SCALEWAY_*` | Default                    | What it is                                               |
+| --------------- | ------------------ | -------------------------- | -------------------------------------------------------- |
+| `secretKey`     | `SECRET_KEY`       | required                   | the secret key of an API key (a secret)                  |
+| `projectId`     | `PROJECT_ID`       | required                   | the project of the domain (`project_id`)                 |
+| `region`        | `REGION`           | `fr-par`                   | the region (Transactional Email runs in `fr-par`)        |
+| `baseUrl`       | `BASE_URL`         | `https://api.scaleway.com` | the address of the API (a test server)                   |
+| `from`          | `FROM`             | none                       | the sender of the messages that give none                |
+| `callTimeoutMs` | `CALL_TIMEOUT_MS`  | 1 minute                   | one send; also the client's limit; `0` for none          |
+| `eager`         | `EAGER`            | `false`                    | open at start, not on the first send; `EMAIL_EAGER` wins |
 
 Every option but `from` and the limit is sealed. The client sends no correlation id, no baggage and
 no `Authorization`: the key goes in `X-Auth-Token`.

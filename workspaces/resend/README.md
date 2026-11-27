@@ -45,12 +45,13 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailResend.configure(EMAIL_RESEND_CONFIG); // `main`, EMAIL_RESEND_*
 ```
 
-| Option          | `EMAIL_RESEND_*`  | Default                  | What it is                                      |
-| --------------- | ----------------- | ------------------------ | ----------------------------------------------- |
-| `apiKey`        | `API_KEY`         | required                 | the API key, `Authorization: Bearer ...`        |
-| `baseUrl`       | `BASE_URL`        | `https://api.resend.com` | the address of the API (a proxy, a test)        |
-| `from`          | `FROM`            | none                     | the sender of the messages that give none       |
-| `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute                 | one send; also the client's limit; `0` for none |
+| Option          | `EMAIL_RESEND_*`  | Default                  | What it is                                               |
+| --------------- | ----------------- | ------------------------ | -------------------------------------------------------- |
+| `apiKey`        | `API_KEY`         | required                 | the API key, `Authorization: Bearer ...`                 |
+| `baseUrl`       | `BASE_URL`        | `https://api.resend.com` | the address of the API (a proxy, a test)                 |
+| `from`          | `FROM`            | none                     | the sender of the messages that give none                |
+| `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute                 | one send; also the client's limit; `0` for none          |
+| `eager`         | `EAGER`           | `false`                  | open at start, not on the first send; `EMAIL_EAGER` wins |
 
 `apiKey` and `baseUrl` are sealed. The client sends no correlation id and no baggage: only the key.
 

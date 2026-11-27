@@ -55,6 +55,7 @@ EmailMailtrap.configure(EMAIL_MAILTRAP_CONFIG); // `main`, EMAIL_MAILTRAP_*
 | `baseUrl`       | `BASE_URL`         | `https://send.api.mailtrap.io` | the address of the API; the sandbox's with `inboxId`; the bulk |
 | `from`          | `FROM`             | none                           | the sender of the messages that give none                      |
 | `callTimeoutMs` | `CALL_TIMEOUT_MS`  | 1 minute                       | one send; also the client's limit; `0` for none                |
+| `eager`         | `EAGER`            | `false`                        | open at start, not on the first send; `EMAIL_EAGER` wins       |
 
 `apiToken`, `inboxId` and `baseUrl` are sealed. The client sends no correlation id and no baggage:
 only the token. With `inboxId` the messages go to `https://sandbox.api.mailtrap.io` and land in

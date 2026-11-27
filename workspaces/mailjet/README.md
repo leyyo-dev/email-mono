@@ -48,14 +48,15 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailMailjet.configure(EMAIL_MAILJET_CONFIG); // `main`, EMAIL_MAILJET_*
 ```
 
-| Option          | `EMAIL_MAILJET_*` | Default                   | What it is                                       |
-| --------------- | ----------------- | ------------------------- | ------------------------------------------------ |
-| `apiKey`        | `API_KEY`         | required                  | the API key, the user of Basic authentication    |
-| `secretKey`     | `SECRET_KEY`      | required                  | the secret key, the password of Basic            |
-| `baseUrl`       | `BASE_URL`        | `https://api.mailjet.com` | the address of the API (a proxy, a test)         |
-| `sandboxMode`   | `SANDBOX_MODE`    | off                       | `SandboxMode: true`: checked, answered, not sent |
-| `from`          | `FROM`            | none                      | the sender of the messages that give none        |
-| `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute                  | one send; also the client's limit; `0` for none  |
+| Option          | `EMAIL_MAILJET_*` | Default                   | What it is                                               |
+| --------------- | ----------------- | ------------------------- | -------------------------------------------------------- |
+| `apiKey`        | `API_KEY`         | required                  | the API key, the user of Basic authentication            |
+| `secretKey`     | `SECRET_KEY`      | required                  | the secret key, the password of Basic                    |
+| `baseUrl`       | `BASE_URL`        | `https://api.mailjet.com` | the address of the API (a proxy, a test)                 |
+| `sandboxMode`   | `SANDBOX_MODE`    | off                       | `SandboxMode: true`: checked, answered, not sent         |
+| `from`          | `FROM`            | none                      | the sender of the messages that give none                |
+| `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute                  | one send; also the client's limit; `0` for none          |
+| `eager`         | `EAGER`           | `false`                   | open at start, not on the first send; `EMAIL_EAGER` wins |
 
 `apiKey`, `secretKey`, `baseUrl` and `sandboxMode` are sealed. The client sends no correlation id
 and no baggage: only the keys, as Basic authentication.

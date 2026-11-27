@@ -50,20 +50,21 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailGmail.configure(EMAIL_GMAIL_CONFIG); // `main`, EMAIL_GMAIL_*
 ```
 
-| Option                      | `EMAIL_GMAIL_*`                         | Default                                  | What it is                                          |
-| --------------------------- | --------------------------------------- | ---------------------------------------- | --------------------------------------------------- |
-| `credentialsJson`           | `CREDENTIALS_JSON`                      | ADC (`GOOGLE_APPLICATION_CREDENTIALS`)   | the JSON key file of the service account (a secret) |
-| `projectId`                 | `PROJECT_ID`, or `GOOGLE_CLOUD_PROJECT` | the key's                                | the project of the credentials                      |
-| `impersonateServiceAccount` | `IMPERSONATE_SERVICE_ACCOUNT`           | none                                     | refused: delegation needs the account's own key     |
-| `from`                      | `FROM`                                  | none                                     | the mailbox that sends the messages that give none  |
-| `apiUrl`                    | `API_URL`                               | `https://gmail.googleapis.com/gmail/v1/` | the address of the Gmail API (a test)               |
-| `connectTimeoutMs`          | `CONNECT_TIMEOUT_MS`                    | 10 s                                     | the first token, at connect                         |
-| `callTimeoutMs`             | `CALL_TIMEOUT_MS`                       | 1 minute                                 | one send; also the clients' limit; `0` for none     |
+| Option                      | `EMAIL_GMAIL_*`                         | Default                                  | What it is                                               |
+| --------------------------- | --------------------------------------- | ---------------------------------------- | -------------------------------------------------------- |
+| `credentialsJson`           | `CREDENTIALS_JSON`                      | ADC (`GOOGLE_APPLICATION_CREDENTIALS`)   | the JSON key file of the service account (a secret)      |
+| `projectId`                 | `PROJECT_ID`, or `GOOGLE_CLOUD_PROJECT` | the key's                                | the project of the credentials                           |
+| `impersonateServiceAccount` | `IMPERSONATE_SERVICE_ACCOUNT`           | none                                     | refused: delegation needs the account's own key          |
+| `from`                      | `FROM`                                  | none                                     | the mailbox that sends the messages that give none       |
+| `apiUrl`                    | `API_URL`                               | `https://gmail.googleapis.com/gmail/v1/` | the address of the Gmail API (a test)                    |
+| `connectTimeoutMs`          | `CONNECT_TIMEOUT_MS`                    | 10 s                                     | the first token, at connect                              |
+| `callTimeoutMs`             | `CALL_TIMEOUT_MS`                       | 1 minute                                 | one send; also the clients' limit; `0` for none          |
+| `eager`                     | `EAGER`                                 | `false`                                  | open at start, not on the first send; `EMAIL_EAGER` wins |
 
 The credential options are those of `@leyyo/cloud-gcp`. Domain-wide delegation signs a JWT with
 the key of the service account, so the key is needed: the whole JSON key file in
 `credentialsJson`, or its path in `GOOGLE_APPLICATION_CREDENTIALS` (Application Default
-Credentials). A `credentialsJson` that is no JSON object stops the start
+Credentials). A `credentialsJson` that is no JSON object fails the open (at start when the connection is eager, else on its first send)
 (`leyyo.cloud.gcp.invalid-credentials`), and so does `impersonateServiceAccount`
 (`leyyo.cloud.gcp.subject-with-impersonation`). Every option but `from` and the limits is sealed.
 The client sends no correlation id and no baggage.
@@ -91,15 +92,17 @@ The client sends no correlation id and no baggage.
   `unauthorized_client`, `access_denied`) is `EmailAuthenticationError`, a token endpoint that
   cannot be reached `EmailUnavailableError`.
 - **Connect**, when the options give `from`, takes its token within
-  `connectTimeoutMs`: a wrong key, a missing delegation or a mailbox not in the domain stops the
-  start. Without `from` nothing is asked. **`ping`** asks for the token of `from` again (the kept
+  `connectTimeoutMs`: a wrong key, a missing delegation or a mailbox not in the domain
+  fails the open (at start when the connection is eager, else on its first send). Without `from` nothing is asked. **`ping`** asks for the token of `from` again (the kept
   one, or a new one when it is due); Gmail has no call a `gmail.send` token may make besides
   sending.
 - **Sender**: `POST users/{from}/messages/send`, where `from` is the message's sender, else the
   connection's: a message with its own `from` is sent as that mailbox of the domain, with its own
   token.
 - **Message**: the MIME is written by nodemailer's `MailComposer` (names encoded, attachments and
-  inline images with `cid`, the message's headers) and sent base64url in `raw`. The `Bcc` header
+  inline images with `cid`, the message's headers) and sent base64url in `raw`. `MailComposer` is
+  loaded when the connection opens (its first send, or at start when it is eager), so importing the
+  package loads no nodemailer. The `Bcc` header
   is kept in the MIME: Gmail sends to it and removes it from the copies. A message to `cc` or `bcc`
   only is sent.
 - **Tags**: Gmail has none (labels cannot be set when sending); they are dropped.

@@ -47,16 +47,17 @@ import { EMAIL_YANDEX_CONFIG, EmailYandex } from '@leyyo/email-yandex';
 EmailYandex.configure(EMAIL_YANDEX_CONFIG); // `main`, EMAIL_YANDEX_*
 ```
 
-| Option                 | `EMAIL_YANDEX_*`         | Default                            | What it is                                       |
-| ---------------------- | ------------------------ | ---------------------------------- | ------------------------------------------------ |
-| `accessKeyId`          | `ACCESS_KEY_ID`          | required                           | the id of a static access key (a secret)         |
-| `secretAccessKey`      | `SECRET_ACCESS_KEY`      | required                           | the secret of the static access key              |
-| `region`               | `REGION`                 | `ru-central1`                      | the region the requests are signed for           |
-| `endpoint`             | `ENDPOINT`               | `https://postbox.cloud.yandex.net` | the address of the API (a test server)           |
-| `configurationSetName` | `CONFIGURATION_SET_NAME` | the one linked to the address      | the configuration of every message               |
-| `from`                 | `FROM`                   | none                               | the sender of the messages that give none        |
-| `connectTimeoutMs`     | `CONNECT_TIMEOUT_MS`     | 10 s                               | the connect of every request                     |
-| `callTimeoutMs`        | `CALL_TIMEOUT_MS`        | 1 minute                           | one send; also the SDK's request limit; `0` none |
+| Option                 | `EMAIL_YANDEX_*`         | Default                            | What it is                                               |
+| ---------------------- | ------------------------ | ---------------------------------- | -------------------------------------------------------- |
+| `accessKeyId`          | `ACCESS_KEY_ID`          | required                           | the id of a static access key (a secret)                 |
+| `secretAccessKey`      | `SECRET_ACCESS_KEY`      | required                           | the secret of the static access key                      |
+| `region`               | `REGION`                 | `ru-central1`                      | the region the requests are signed for                   |
+| `endpoint`             | `ENDPOINT`               | `https://postbox.cloud.yandex.net` | the address of the API (a test server)                   |
+| `configurationSetName` | `CONFIGURATION_SET_NAME` | the one linked to the address      | the configuration of every message                       |
+| `from`                 | `FROM`                   | none                               | the sender of the messages that give none                |
+| `connectTimeoutMs`     | `CONNECT_TIMEOUT_MS`     | 10 s                               | the connect of every request                             |
+| `callTimeoutMs`        | `CALL_TIMEOUT_MS`        | 1 minute                           | one send; also the SDK's request limit; `0` none         |
+| `eager`                | `EAGER`                  | `false`                            | open at start, not on the first send; `EMAIL_EAGER` wins |
 
 The keys, the region and the endpoint are sealed; the keys are secrets. The keys are required:
 Postbox takes no AWS credential chain, and without them the SDK would read `AWS_*` of another
