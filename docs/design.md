@@ -67,7 +67,8 @@ metrics and mapped errors. Decided 2026-11-21.
   ping are not counted; their state is in the health check.
 - `EmailMemory` (`prv.6.8`) keeps every message it was asked to send as the driver would get it,
   answers `memory-<n>`, and can fail the next send or every open; it opens at start unless
-  `eager: false`; `emailSuite` under `/testing/suite`
+  `eager: false`; `emailSuite` is in
+  `@leyyo/email-testing`, a test-only package (a dev dependency, with Vitest)
   is the behaviour every driver must pass.
 
 ## Decisions

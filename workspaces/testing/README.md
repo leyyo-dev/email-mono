@@ -45,6 +45,8 @@ npm install --save-dev vitest @leyyo/email-testing
 
 ```ts
 import { emailSuite } from '@leyyo/email-testing';
+
+emailSuite(3, async () => ({ email /* , ... */ }));
 ```
 
 It is a test package: a dev dependency of tests only, never a dependency of production code, so
@@ -53,4 +55,11 @@ need no Vitest (memory drivers and helpers) stay in `@leyyo/email/testing`.
 
 ## Exports
 
-- `emailSuite`
+- `emailSuite`: the behaviour every e-mail driver must have: a send with every field, refusals before the driver, error mapping (`failNext`), a send after `close`.
+
+Types:
+
+- `EmailSuiteFactory`: opens a connection for the suite.
+- `EmailSuiteTarget`: a connected e-mail connection, with what the suite may do with it.
+- `EmailSuiteFailure`: a failure the suite asks a driver to fake, by the error class it must come out as.
+- `EmailSuiteRefusal`: a field of the suite's full message that a driver may refuse because its provider cannot take it.

@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-testing",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The shared tests of the email packages of the Leyyo platform, on Vitest (emailSuite): a dev dependency of their tests, never of production code",
   "keywords": [
     "leyyo",

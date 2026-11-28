@@ -77,8 +77,8 @@ package's `src/namespace.ts` (`FQN.of('X')`, prefix `leyyo.email`), made with `l
   (`guardSuite` for `guard.test.ts`, `dataSourceContractSuite` for the contract of the area in
   `workspaces/base/test/contract.test.ts`, run through `EmailMemory`); the example people and
   addresses come from `@leyyo/test-velo` (`veloPeople`, `.example` domains only).
-- The base ships `EmailMemory` (`prv.6.8`, `prv.6.11`) under its `/testing` export and `emailSuite`
-  under `/testing/suite`. Every driver runs `emailSuite` against its own connection: a fake of its library or an
+- The base ships `EmailMemory` (`prv.6.8`, `prv.6.11`) under its `/testing` export; `emailSuite` is in
+  `@leyyo/email-testing`, a dev dependency next to Vitest. Every driver runs `emailSuite` against its own connection: a fake of its library or an
   in-process server for the tests without an account, the real provider when its keys
   (`EMAIL_{DRIVER}_*`, `dsr.7.1`) are set, skipped otherwise. A driver whose provider cannot take
   a field of the suite's full message (DirectMail's `cc`) gives it in `refuses`; the suite then
