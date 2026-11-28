@@ -1,12 +1,13 @@
 {
   "name": "@leyyo/email-mailjet",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "The Mailjet driver of the Leyyo e-mail senders: its Send API v3.1 through HttpClient of @leyyo/http, without the SDK",
   "keywords": [
     "leyyo",
     "email",
     "mailjet",
     "http",
+    "experimental",
     "typescript",
     "x-be-component",
     "x-mr-child"

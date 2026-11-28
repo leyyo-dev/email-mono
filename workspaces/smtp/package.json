@@ -1,12 +1,13 @@
 {
   "name": "@leyyo/email-smtp",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "The SMTP driver of the Leyyo e-mail senders, on nodemailer: a pooled SMTP transport with STARTTLS or implicit TLS, its replies mapped to the errors of @leyyo/email",
   "keywords": [
     "leyyo",
     "email",
     "smtp",
     "nodemailer",
+    "experimental",
     "typescript",
     "x-be-component",
     "x-mr-child"

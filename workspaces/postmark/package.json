@@ -1,12 +1,13 @@
 {
   "name": "@leyyo/email-postmark",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "The Postmark driver of the Leyyo e-mail senders: its email API through HttpClient of @leyyo/http, without the SDK",
   "keywords": [
     "leyyo",
     "email",
     "postmark",
     "http",
+    "experimental",
     "typescript",
     "x-be-component",
     "x-mr-child"

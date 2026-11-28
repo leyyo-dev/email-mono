@@ -1,9 +1,10 @@
 {
   "name": "@leyyo/email",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "description": "The base of the Leyyo e-mail senders (SMTP, Resend, SendGrid, Postmark): lifecycle, pool, setup, message checks, errors, metrics and a memory sender",
   "keywords": [
     "leyyo",
+    "stable",
     "typescript",
     "x-be-component",
     "x-mr-child"

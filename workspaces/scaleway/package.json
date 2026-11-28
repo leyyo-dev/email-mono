@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-scaleway",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "The Scaleway Transactional Email driver of the Leyyo e-mail senders: its REST API (emails of v1alpha1) through HttpClient of @leyyo/http, without the SDK",
   "keywords": [
     "leyyo",
@@ -8,6 +8,7 @@
     "scaleway",
     "transactional-email",
     "http",
+    "experimental",
     "typescript",
     "x-be-component",
     "x-mr-child"
