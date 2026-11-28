@@ -133,7 +133,7 @@ library, and a wrong secret or an unreachable provider shows on that first send.
 sends share one open; a message that `send` refuses (`EmailInvalidError`) never opens it.
 
 The start still reads and checks the config of every connection, opened or not: a config that
-does not load, a wrong option (`leyyo.email.wrong-config`) or a `from` that is no mailbox
+does not load, a wrong option (`leyyo.core.config.wrong-config`) or a `from` that is no mailbox
 (`leyyo.email.wrong-from`) stops it. The checks a driver makes when it opens (an account id, a
 tenant, a region, its credentials) run on that first send.
 

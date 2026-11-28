@@ -29,7 +29,7 @@ export class EmailHost {
    * opens on its first send (its driver loads its library then), and its health check is `UP`
    * until then. A required connection that fails stops the start, an optional one (`.optional()`)
    * is tried again in the background.
-   * @throws {DeveloperError} `leyyo.email.wrong-from`, `leyyo.email.wrong-config`.
+   * @throws {DeveloperError} `leyyo.email.wrong-from`, `leyyo.core.config.wrong-config`.
    */
   @OnBootstrap()
   async connect(): Promise<void> {

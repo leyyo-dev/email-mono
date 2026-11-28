@@ -32,7 +32,7 @@ export class EmailMemorySetup extends EmailSetup<EmailMemory, EmailMemoryOptions
  * `WireAddress`), answers `memory-<n>` as the id and every recipient as accepted. `failNext(e)`
  * makes the next send fail, `failOpen(e)` every open until it is cleared, `$testDrop(e)` (only
  * for tests) the pings and sends of the open connection. It has no config: `.configure(...)`
- * takes only options (`leyyo.email.no-config` otherwise).
+ * takes only options (`leyyo.core.config.no-config` otherwise).
  */
 export class EmailMemory extends EmailBase<EmailMemoryMessage[]> {
   /** Opens at start unless `eager: false` (or the area's `_EAGER` key) says otherwise. */

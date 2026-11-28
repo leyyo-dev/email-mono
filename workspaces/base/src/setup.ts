@@ -35,7 +35,7 @@ export interface EmailSetupLeyyo<D extends EmailBase> {
   /**
    * Creates the connection without adding it to the pool, for a package that owns it: no
    * `attachGuard`, no name in `emails`; the package opens and closes it.
-   * @throws {DeveloperError} `leyyo.email.missing-options`, `leyyo.email.no-config`,
+   * @throws {DeveloperError} `leyyo.email.missing-options`, `leyyo.core.config.no-config`,
    * `leyyo.core.setup.attached`.
    */
   build(): D;
@@ -140,7 +140,7 @@ export class EmailSetup<D extends EmailBase, O extends object, C extends object 
    * Creates the connection and adds it to the pool; it opens at bootstrap.
    * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
    * `leyyo.core.pool.attach-from-package` (`attachGuard`), `leyyo.email.missing-options` without
-   * `.configure(...)`, `leyyo.email.no-config`, `leyyo.core.setup.attached`,
+   * `.configure(...)`, `leyyo.core.config.no-config`, `leyyo.core.setup.attached`,
    * `leyyo.email.duplicate-name` and the checks of the connection.
    */
   attach(): D {

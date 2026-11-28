@@ -120,7 +120,7 @@ export interface EmailBaseLeyyo<O> {
   /**
    * Reads the options and checks the sender, as an open would, without opening: the host calls it
    * at start, so a wrong config stops the start also for a connection that opens later.
-   * @throws {ConfigLoadError}, {DeveloperError} `leyyo.email.wrong-config`, `leyyo.email.wrong-from`.
+   * @throws {ConfigLoadError}, {DeveloperError} `leyyo.core.config.wrong-config`, `leyyo.email.wrong-from`.
    */
   verify(): void;
   /**
@@ -390,7 +390,7 @@ export abstract class EmailBase<
   /**
    * The options, resolved once: those given in code, or the values of the config, read after the
    * config is loaded. Drivers read them when they open, never in their constructor.
-   * @throws {ConfigLoadError}, {DeveloperError} `leyyo.email.wrong-config`.
+   * @throws {ConfigLoadError}, {DeveloperError} `leyyo.core.config.wrong-config`.
    */
   protected resolved(): O {
     if (this._emailResolved === undefined) {
@@ -534,7 +534,7 @@ export abstract class EmailBase<
 
   /**
    * The sender of the options, read and checked once.
-   * @throws {ConfigLoadError}, {DeveloperError} `leyyo.email.wrong-config`, `leyyo.email.wrong-from`.
+   * @throws {ConfigLoadError}, {DeveloperError} `leyyo.core.config.wrong-config`, `leyyo.email.wrong-from`.
    */
   private _sender(): WireAddress | undefined {
     if (this._emailFrom === null) {

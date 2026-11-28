@@ -91,7 +91,7 @@ describe('memory connection', () => {
     const setup = EmailMemory.create().configure('leyyo.email.memory.EmailMemoryConfig');
     assert.equal(
       testTool.codeOf(() => setup.attach()),
-      'leyyo.email.no-config',
+      'leyyo.core.config.no-config',
     );
   });
 });
