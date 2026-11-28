@@ -1,5 +1,5 @@
 import { EmailBrevo } from '@leyyo/email-brevo';
-import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing/suite';
+import { emailSuite, type EmailSuiteFailure } from '@leyyo/email-testing';
 import { answerOf } from './brevo-api.ts';
 import { attachFetch, useFakeApi, type FakeAnswer } from './fake-api.ts';
 

@@ -1,5 +1,5 @@
 import { EmailMailjet } from '@leyyo/email-mailjet';
-import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing/suite';
+import { emailSuite, type EmailSuiteFailure } from '@leyyo/email-testing';
 import { attachFetch, useFakeApi, type FakeAnswer } from './fake-api.ts';
 import { answerOf, errorOf } from './mailjet-api.ts';
 

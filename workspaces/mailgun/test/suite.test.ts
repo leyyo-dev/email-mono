@@ -1,5 +1,5 @@
 import { EmailMailgun } from '@leyyo/email-mailgun';
-import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing/suite';
+import { emailSuite, type EmailSuiteFailure } from '@leyyo/email-testing';
 import { attachFetch, useFakeApi, type FakeAnswer } from './fake-api.ts';
 
 /** Mailgun's answer for each failure the suite asks for. */

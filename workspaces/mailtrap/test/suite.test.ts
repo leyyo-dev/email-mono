@@ -1,5 +1,5 @@
 import { EmailMailtrap } from '@leyyo/email-mailtrap';
-import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing/suite';
+import { emailSuite, type EmailSuiteFailure } from '@leyyo/email-testing';
 import { attachFetch, useFakeApi, type FakeAnswer } from './fake-api.ts';
 
 /** Mailtrap's answer for each failure the suite asks for. */

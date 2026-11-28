@@ -11,7 +11,7 @@ import {
   emails,
 } from '@leyyo/email';
 import { EmailMemory } from '@leyyo/email/testing';
-import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing/suite';
+import { emailSuite, type EmailSuiteFailure } from '@leyyo/email-testing';
 import { veloPeople } from '@leyyo/test-velo';
 
 /** The errors a memory connection fails with, as a test of a caller would give them. */

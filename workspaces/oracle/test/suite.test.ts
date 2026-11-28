@@ -1,5 +1,5 @@
 import { EmailOracle } from '@leyyo/email-oracle';
-import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing/suite';
+import { emailSuite, type EmailSuiteFailure } from '@leyyo/email-testing';
 import { useFakeApi, type FakeAnswer } from './fake-api.ts';
 import { errorOf, KEYS, sentOf } from './oracle-api.ts';
 

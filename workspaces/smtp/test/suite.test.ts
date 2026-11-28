@@ -1,5 +1,5 @@
 import { EmailSmtp } from '@leyyo/email-smtp';
-import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing/suite';
+import { emailSuite, type EmailSuiteFailure } from '@leyyo/email-testing';
 import { startSmtp, type TestFailure } from './smtp-server.ts';
 
 /** The reply of the test server for each failure the suite asks for. */

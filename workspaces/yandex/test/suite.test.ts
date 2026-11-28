@@ -1,5 +1,5 @@
 import { EmailYandex } from '@leyyo/email-yandex';
-import { emailSuite, type EmailSuiteFailure } from '@leyyo/email/testing/suite';
+import { emailSuite, type EmailSuiteFailure } from '@leyyo/email-testing';
 import { useFakeApi, type FakeAnswer } from './fake-api.ts';
 import { answerOf, errorOf, FAKE_KEYS } from './yandex-api.ts';
 

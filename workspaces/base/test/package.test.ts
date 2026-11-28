@@ -11,7 +11,7 @@ describe('package', () => {
     const testing = await import('@leyyo/email/testing');
     assert.equal(typeof testing.EmailMemory.create, 'function');
     assert.equal('emailSuite' in testing, false, 'the testing entry loads without Vitest');
-    const suite = await import('@leyyo/email/testing/suite');
+    const suite = await import('@leyyo/email-testing');
     assert.equal(typeof suite.emailSuite, 'function');
   });
 });

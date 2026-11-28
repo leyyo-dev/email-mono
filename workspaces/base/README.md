@@ -240,7 +240,7 @@ answers `UP` with `{ connection: 'idle' }`, so readiness does not wait for a fir
 ## Testing without a provider
 
 `@leyyo/email/testing` has `EmailMemory`, a connection that sends nothing and keeps what it was
-asked to send, and `emailSuite` (of `@leyyo/email/testing/suite`), the behaviour every driver must have:
+asked to send, and `emailSuite` (of `@leyyo/email-testing`), the behaviour every driver must have:
 
 ```ts
 import { EmailMemory } from '@leyyo/email/testing';
