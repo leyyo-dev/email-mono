@@ -1,4 +1,5 @@
 import './guard.ts';
+import './literals.ts';
 
 export {
   EMAIL_CALL_TIMEOUT_MS,
@@ -10,6 +11,7 @@ export {
   type EmailSettings,
 } from './base.ts';
 export { EMAIL_CONFIG, EmailConfig } from './config/email.config.ts';
+export { EmailConnectionScopeItems, type EmailConnectionScope } from './email-connection-scope.ts';
 export { EmailAuthenticationError } from './email-authentication.error.ts';
 export { EmailInvalidError } from './email-invalid.error.ts';
 export { EmailProviderError } from './email-provider.error.ts';

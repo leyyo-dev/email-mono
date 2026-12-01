@@ -13,6 +13,7 @@ import {
   type SourceSettings,
 } from '@leyyo/core';
 import { EmailConfig } from './config/email.config.ts';
+import type { EmailConnectionScope } from './email-connection-scope.ts';
 import { EmailAuthenticationError } from './email-authentication.error.ts';
 import { EmailInvalidError } from './email-invalid.error.ts';
 import { EmailProviderError } from './email-provider.error.ts';
@@ -100,6 +101,15 @@ export interface EmailOptions {
    * secret shows there. Its config is still read and checked at start. `EMAIL_EAGER` wins over it.
    */
   readonly eager?: boolean | undefined;
+  /**
+   * How long the client of the connection lives: `process` (default), one client for the process;
+   * `request`, one client per request, only on a driver that runs per request
+   * (`connectionScopes`), else a developer error (`leyyo.email.unsupported-scope`). Given in code
+   * only: no driver config reads it, as it follows the runtime, not the deployment.
+   * It never opens at start: with `eager: true` or `EMAIL_EAGER=true` the request scope is a
+   * developer error (`leyyo.email.eager-request`).
+   */
+  readonly connectionScope?: EmailConnectionScope | undefined;
 }
 
 /**
@@ -131,6 +141,8 @@ export interface EmailBaseLeyyo<O> {
 }
 
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+/** The scopes of a driver that opens one client for the process. */
+const PROCESS_SCOPE: readonly EmailConnectionScope[] = Object.freeze(['process']);
 
 /**
  * A named connection to an e-mail provider: an SMTP server, or the HTTP API of a provider
@@ -201,8 +213,10 @@ export abstract class EmailBase<
 
   /**
    * Takes the driver, the name, where the settings come from and what `.native(...)` gave,
-   * and the hooks `.hook(...)` gave.
-   * @throws {DeveloperError} `leyyo.email.invalid-name`.
+   * and the hooks `.hook(...)` gave. Options given in code are checked here; a config when it is
+   * read.
+   * @throws {DeveloperError} `leyyo.email.invalid-name`, `leyyo.email.unsupported-scope`,
+   * `leyyo.email.eager-request`.
    */
   protected constructor(
     tech: string,
@@ -228,6 +242,9 @@ export abstract class EmailBase<
     this._emailSettings = settings;
     this._emailLibrary = library;
     this._emailHooks = hooks;
+    if ('options' in settings) {
+      this._checkScope(settings.options);
+    }
   }
 
   /**
@@ -242,9 +259,10 @@ export abstract class EmailBase<
         this._sender();
       },
       isEager: () =>
-        this._areaSettings()?.eager ??
-        (this.resolved().eager ?? (this.constructor as { defaultEager?: boolean }).defaultEager) ===
-          true,
+        !this._isPerRequest(this._areaSettings()?.eager) &&
+        (this._areaSettings()?.eager ??
+          (this.resolved().eager ??
+            (this.constructor as { defaultEager?: boolean }).defaultEager) === true),
     };
     return this._emailLeyyo;
   }
@@ -256,7 +274,9 @@ export abstract class EmailBase<
 
   /**
    * The client of the driver's library (a transport, an `HttpClient`), for what Leyyo does not
-   * offer.
+   * offer. With `connectionScope` `process` it is one object for the process; with `request` it may
+   * be the client of the current request only: read it where it is used, never keep it in a field or
+   * across requests (Workers refuse a socket of another request).
    * @throws {DeveloperError} `leyyo.email.not-open` before `connect`.
    */
   get native(): N {
@@ -272,6 +292,25 @@ export abstract class EmailBase<
       );
     }
     return this._native;
+  }
+
+  /**
+   * How long the client of the connection lives: `process` (default), one client opened once and
+   * shared by every send until shutdown, so `native` is the same object for every send; `request`,
+   * one client per request (an edge driver), so `native` belongs to the request that reads it and
+   * is never kept beyond it. Read from the options, so after the config is loaded for a config
+   * source.
+   */
+  get connectionScope(): EmailConnectionScope {
+    return this._scopeOf(this.resolved());
+  }
+
+  /**
+   * The connection scopes the driver runs: `process` only; a driver that opens a client per
+   * request adds `request`. Asked while the connection is built, so a getter, never a field.
+   */
+  protected get connectionScopes(): readonly EmailConnectionScope[] {
+    return PROCESS_SCOPE;
   }
 
   /** Whether the connection is open. */
@@ -390,12 +429,18 @@ export abstract class EmailBase<
   /**
    * The options, resolved once: those given in code, or the values of the config, read after the
    * config is loaded. Drivers read them when they open, never in their constructor.
-   * @throws {ConfigLoadError}, {DeveloperError} `leyyo.core.config.wrong-config`.
+   * @throws {ConfigLoadError}, {DeveloperError} `leyyo.core.config.wrong-config`,
+   * `leyyo.email.unsupported-scope`, `leyyo.email.eager-request`.
    */
   protected resolved(): O {
     if (this._emailResolved === undefined) {
       const read = sourceSettings.read(this._emailSettings, { area: 'email', name: this.name });
-      this._emailResolved = 'options' in read ? read.options : this.toOptions(read.config);
+      const options = 'options' in read ? read.options : this.toOptions(read.config);
+      if (!('options' in read)) {
+        // Options in code were checked at attach; a driver may turn the config's values.
+        this._checkScope(options);
+      }
+      this._emailResolved = options;
     }
     return this._emailResolved;
   }
@@ -544,6 +589,72 @@ export abstract class EmailBase<
   }
 
   /** `EMAIL_EAGER`, once the config is loaded. */
+  /**
+   * Refuses a `connectionScope` the driver does not run, and `eager: true` with the request scope.
+   * @throws {DeveloperError} `leyyo.email.unsupported-scope`, `leyyo.email.eager-request`.
+   */
+  private _checkScope(options: O): void {
+    const scope = this._scopeOf(options);
+    if (this.connectionScopes.includes(scope)) {
+      if (scope === 'request' && options.eager === true) {
+        this._refuseEagerRequest('eager: true');
+      }
+      return;
+    }
+    const driver = this.constructor.name;
+    throw new DeveloperError(
+      'leyyo.email.unsupported-scope',
+      `${driver} (${this.name}) does not run with the connection scope ${scope}`,
+      {
+        connection: this.name,
+        driver,
+        scope,
+        scopes: [...this.connectionScopes],
+        hint: 'A client per request is for runtimes that forbid reusing a socket across requests (Cloudflare Workers); the drivers of Node.js open one client for the process.',
+        fix: `Leave connectionScope out of the options of ${driver} (process), or use a driver that runs per request.`,
+      },
+    );
+  }
+
+  /** The `connectionScope` of the options; `process` without it. */
+  private _scopeOf(options: O): EmailConnectionScope {
+    return options.connectionScope ?? 'process';
+  }
+
+  /**
+   * Whether the connection has the request scope, so nothing opens it at start: its client opens
+   * per request.
+   * @throws {DeveloperError} `leyyo.email.eager-request` when `EMAIL_EAGER` (`area`) turns it on.
+   */
+  private _isPerRequest(area: boolean | undefined): boolean {
+    if (this._scopeOf(this.resolved()) !== 'request') {
+      return false;
+    }
+    if (area === true) {
+      this._refuseEagerRequest('EMAIL_EAGER=true');
+    }
+    return true;
+  }
+
+  /**
+   * Refuses to open a connection with the request scope at start.
+   * @throws {DeveloperError} `leyyo.email.eager-request`.
+   */
+  private _refuseEagerRequest(given: string): never {
+    const driver = this.constructor.name;
+    throw new DeveloperError(
+      'leyyo.email.eager-request',
+      `${driver} (${this.name}) opens a client per request and cannot open at start (${given})`,
+      {
+        connection: this.name,
+        driver,
+        given,
+        hint: 'With connectionScope request the client opens for each request and closes after it; at start there is no request, so the connection cannot be eager.',
+        fix: `Leave eager out of the options of the "${this.name}" connection (or set it false) and unset EMAIL_EAGER and EMAIL_<DRIVER>_EAGER, or use connectionScope process.`,
+      },
+    );
+  }
+
   private _areaSettings(): EmailConfig | undefined {
     return config.isLoaded ? config.get(EmailConfig) : undefined;
   }

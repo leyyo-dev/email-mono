@@ -175,6 +175,26 @@ EmailSmtp.named('alerts').configure({
 
 `EMAIL_EAGER` is read by `EmailConfig` (FQN `EMAIL_CONFIG`, `leyyo.email.EmailConfig`).
 
+### Connection scope
+
+`connectionScope` of the options (`EmailOptions`, an `EmailConnectionScope`: `process`, `request`)
+says how long the client lives: `process` (the default) opens it once (at bootstrap when a
+connection is eager, else on its first send) and shares it with every send until shutdown, so
+`native` is one object for the process. `request` is for runtimes that forbid reusing a socket
+across requests (Cloudflare Workers): one client per request, so `native` belongs to the request
+that reads it and is never kept in a field or across requests. `connection.connectionScope` tells
+the scope, once the config is loaded for a connection that reads its config.
+
+- It is given in code only (`.configure({ connectionScope })`): no driver config reads it, since it
+  follows the runtime, not the deployment.
+- Every driver runs `process` only today, `EmailMemory` included. `request` on one is the developer
+  error `leyyo.email.unsupported-scope`, never ignored: at `.attach()` for options in code, or at
+  start when a driver turns the values of its config into options that ask for it. A driver that
+  runs per request adds `request` to its `connectionScopes`.
+- A `request` connection never opens at start: `eager: true` with it is the developer error
+  `leyyo.email.eager-request` at `.attach()`, `EMAIL_EAGER=true` the same at start, and a driver's
+  `defaultEager` is ignored.
+
 ## Options and limits
 
 The options every driver shares: `from`, `eager` (above), `connectTimeoutMs` (the driver's default) and

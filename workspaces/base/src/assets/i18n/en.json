@@ -1,4 +1,8 @@
 {
+  "leyyo.email.EmailConnectionScope": {
+    "process": "One client for the process",
+    "request": "One client per request"
+  },
   "leyyo.email.error": {
     "EmailUnavailableError": "E-mail connection {{connection}} is unavailable ({{op}})",
     "EmailAuthenticationError": "E-mail connection {{connection}} was refused its credentials or its sender ({{op}})",
