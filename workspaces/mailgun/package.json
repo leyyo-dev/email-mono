@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-mailgun",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "description": "The Mailgun driver of the Leyyo e-mail senders: its messages API through HttpClient of @leyyo/http, without the SDK",
   "keywords": [
     "leyyo",

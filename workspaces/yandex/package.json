@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-yandex",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "description": "The Yandex Cloud Postbox driver of the Leyyo e-mail senders: SendEmail of its Amazon SES v2 compatible API, through the SES driver and the AWS SDK",
   "keywords": [
     "leyyo",
