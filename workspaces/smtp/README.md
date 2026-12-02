@@ -58,7 +58,8 @@ EmailSmtp.named('alerts')
 | ------------------ | -------------------- | ------------------- | --------------------------------------------------------------------------- |
 | `host`             | `HOST`               | required            | the server's host name or address                                           |
 | `port`             | `PORT`               | `587`               | the port (`465` is the usual port of `secure`)                              |
-| `secure`           | `SECURE`             | `false`             | implicit TLS; otherwise STARTTLS when the server offers it (nodemailer's)   |
+| `secure`           | `SECURE`             | `false`             | implicit TLS; otherwise STARTTLS, required off loopback (`requireTLS`)      |
+| `insecure`         | `INSECURE_REASON`    | none                | the exception from the transport policy: `{ reason }` (see below)           |
 | `user`, `password` | `USER`, `PASSWORD`   | none                | SMTP AUTH; no login without `user`                                          |
 | `pool`             | `POOL`               | `true`              | keeps connections open and reuses them                                      |
 | `tagsHeader`       | `TAGS_HEADER`        | none (tags dropped) | the header the tags go into, joined with `, ` (`X-PM-Tag`, `X-Mailgun-Tag`) |
@@ -81,6 +82,28 @@ so an import of `nodemailer` from `@leyyo/email-smtp` must change to:
 ```ts
 import { nodemailer } from '@leyyo/email-smtp/sdk';
 ```
+
+## TLS: the transport policy
+
+**Behaviour change (2026-12-02, common-1660):** off loopback the connection needs TLS with the
+server's certificate verified, in every environment, through the transport policy of
+`@leyyo/core` (`transportPolicy`, RFC 8314):
+
+- Without `secure`, STARTTLS is required (nodemailer's `requireTLS`): a server that does not offer
+  it, or whose upgrade fails, fails the open instead of sending AUTH and the message in plain text
+  (email-t263). Before, STARTTLS was taken only when the server offered it, so anyone on the way
+  could strip it.
+- `.native({ requireTLS: false })`, `.native({ ignoreTLS: true })` or
+  `.native({ tls: { rejectUnauthorized: false } })` off loopback is refused at attach (or when the
+  config is read) with `leyyo.core.transport.refused` (email-t261).
+- On loopback (`localhost`, `127.0.0.1`, `::1`: Mailpit, a local relay) nothing changes: STARTTLS
+  is taken when the server offers it.
+- Fix: give the relay's CA, `.native({ tls: { ca: relayCa } })`, never `rejectUnauthorized: false`;
+  or, when something else protects the path (a relay on a closed network), an exception with its
+  reason, `.configure({ host, insecure: { reason: 'relay on a closed network' } })` or
+  `EMAIL_SMTP_INSECURE_REASON`. With the exception STARTTLS is taken only when the server offers
+  it. The reason is required in `staging` and `production`; every exception is warned about once
+  and listed in the health output (`transport-exceptions`, email-t262).
 
 ## How it sends
 

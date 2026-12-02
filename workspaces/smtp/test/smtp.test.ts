@@ -1,5 +1,6 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { config, transportPolicy } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   EmailAuthenticationError,
@@ -193,5 +194,84 @@ describe('package', () => {
     assert.equal(EMAIL_SMTP_CONFIG, 'leyyo.email.smtp.EmailSmtpConfig');
     assert.equal(typeof EmailSmtpConfig, 'function');
     assert.equal(typeof nodemailer.createTransport, 'function');
+  });
+});
+
+describe('transport policy (common-1660)', () => {
+  /** Loads a config of `environment` with `env`, reset after the test. */
+  function load(environment: string, env: Record<string, string> = {}): void {
+    config.load({ sources: [testTool.source({ DEPLOY_ENV: environment, ...env })] });
+    onTestFinished(() => {
+      config.$testReset();
+      transportPolicy.$testReset();
+      vi.restoreAllMocks();
+    });
+  }
+
+  test('[email-t261] off loopback plain, opportunistic or unverified SMTP is refused at attach in production', () => {
+    load('production');
+    const host = 'smtp.velo.example';
+    for (const native of [
+      { requireTLS: false },
+      { ignoreTLS: true },
+      { tls: { rejectUnauthorized: false } },
+    ]) {
+      assert.equal(
+        testTool.codeOf(() =>
+          EmailSmtp.configure({ host, user: 'u', password: 'p' }).native(native).attach(),
+        ),
+        'leyyo.core.transport.refused',
+      );
+      emails.$testReset();
+    }
+    // Required STARTTLS with the certificate checked, or implicit TLS, goes.
+    EmailSmtp.configure({ host }).attach();
+    emails.$testReset();
+    EmailSmtp.configure({ host, port: 465, secure: true }).attach();
+    testMatch.same(transportPolicy.exceptions(), []);
+  });
+
+  test('[email-t262] an exception with a reason is accepted in production, from the options or EMAIL_SMTP_INSECURE_REASON', () => {
+    load('production', {
+      EMAIL_SMTP_HOST: 'relay.internal',
+      EMAIL_SMTP_INSECURE_REASON: 'relay on a closed network',
+    });
+    const email = EmailSmtp.configure(EMAIL_SMTP_CONFIG).attach();
+    email.$leyyo.options();
+    EmailSmtp.named('bad')
+      .configure({ host: 'smtp.velo.example', user: 'u', insecure: { reason: 'legacy relay' } })
+      .native({ ignoreTLS: true })
+      .attach();
+    assert.equal(transportPolicy.exceptions().length, 2);
+    testMatch.like(transportPolicy.exceptions(), [
+      { kind: 'smtp', name: 'main', address: 'relay.internal:587', tls: 'opportunistic' },
+      {
+        kind: 'smtp',
+        name: 'bad',
+        tls: 'none',
+        hasCredentials: true,
+        reason: 'legacy relay',
+      },
+    ]);
+  });
+
+  test('[email-t263] off loopback STARTTLS is required (requireTLS); a server that cannot upgrade fails the connect', async () => {
+    load('test');
+    const given: unknown[] = [];
+    vi.spyOn(nodemailer, 'createTransport').mockImplementation((options: unknown) => {
+      given.push(options);
+      return { verify: () => Promise.resolve(true), close: () => undefined } as never;
+    });
+    await EmailSmtp.configure({ host: 'smtp.velo.example' }).attach().connect();
+    testMatch.like(given, [{ host: 'smtp.velo.example', secure: false, requireTLS: true }]);
+    vi.restoreAllMocks();
+    // The plain test server offers no STARTTLS: with requireTLS the connect fails.
+    const server = await serverOf();
+    const email = EmailSmtp.named('tags')
+      .configure({ host: '127.0.0.1', port: server.port })
+      .native({ requireTLS: true })
+      .attach();
+    await assert.rejects(email.connect());
+    assert.equal(server.mails.length, 0);
   });
 });

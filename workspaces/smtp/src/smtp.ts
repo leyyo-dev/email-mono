@@ -1,4 +1,4 @@
-import { DeveloperError, type HookSet } from '@leyyo/core';
+import { DeveloperError, type HookSet, transportPolicy, type TransportTls } from '@leyyo/core';
 import {
   EMAIL_CALL_TIMEOUT_MS,
   EmailAuthenticationError,
@@ -106,6 +106,19 @@ export class EmailSmtp extends EmailBase<EmailSmtpTransport, EmailSmtpOptions> {
   ) {
     super('smtp', name, settings, library, hooks);
     this._options = library ?? {};
+    // Options given in code are checked at attach; a config section when it is read.
+    if ('options' in settings) {
+      this._checkTransport(settings.options);
+    }
+  }
+
+  /**
+   * The options of the config, checked by the transport policy when they are read.
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   */
+  protected override toOptions(values: EmailSmtpOptions): EmailSmtpOptions {
+    this._checkTransport(values);
+    return values;
   }
 
   /**
@@ -199,6 +212,7 @@ export class EmailSmtp extends EmailBase<EmailSmtpTransport, EmailSmtpOptions> {
       host,
       port: port ?? DEFAULT_PORT,
       secure: secure ?? false,
+      requireTLS: this._transportOf(options).requireTls,
       ...(user === undefined ? {} : { auth: { user, pass: password ?? '' } }),
       // 0 leaves nodemailer's own limits (2 minutes to connect, 30 s to greet, 10 minutes idle).
       ...(connectMs === 0 ? {} : { connectionTimeout: connectMs, greetingTimeout: connectMs }),
@@ -207,6 +221,51 @@ export class EmailSmtp extends EmailBase<EmailSmtpTransport, EmailSmtpOptions> {
     return pool === false
       ? library.createTransport({ ...given, pool: false })
       : library.createTransport({ ...given, pool: true });
+  }
+
+  /**
+   * Reports the connection to the transport policy of `@leyyo/core` (common-1660): off loopback
+   * it needs implicit TLS or a required STARTTLS with the certificate verified, unless it has an
+   * exception (`insecure`).
+   * @throws {DeveloperError} `leyyo.core.transport.refused`, `leyyo.core.transport.no-reason`.
+   * @see RFC 8314
+   */
+  private _checkTransport(options: EmailSmtpOptions): void {
+    const { tls } = this._transportOf(options);
+    transportPolicy.check({
+      kind: 'smtp',
+      name: this.name,
+      address: `${options.host}:${String(options.port ?? DEFAULT_PORT)}`,
+      tls,
+      hasCredentials: options.user !== undefined,
+      insecure: options.insecure,
+      setting: 'EMAIL_SMTP_SECURE, the tls of .native(...), or EMAIL_SMTP_INSECURE_REASON',
+    });
+  }
+
+  /**
+   * How the connection is protected, after `.native(...)`: STARTTLS is required off loopback
+   * unless `.native({ requireTLS })` or an exception says otherwise; on loopback it is taken when
+   * the server offers it.
+   */
+  private _transportOf(options: EmailSmtpOptions): {
+    readonly tls: TransportTls;
+    readonly requireTls: boolean;
+  } {
+    const own = this._options;
+    const isException = options.insecure?.reason !== undefined;
+    const requireTls =
+      own.requireTLS ?? (!transportPolicy.isLoopback(options.host) && !isException);
+    const isChecked = own.tls?.rejectUnauthorized !== false;
+    const tls: TransportTls =
+      options.secure === true || (requireTls && own.ignoreTLS !== true)
+        ? isChecked
+          ? 'verified'
+          : 'unverified'
+        : own.ignoreTLS === true
+          ? 'none'
+          : 'opportunistic';
+    return { tls, requireTls };
   }
 
   /** The nodemailer message of a checked message; the envelope is its recipients, bcc included. */

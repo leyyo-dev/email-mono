@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-oracle",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "description": "The Oracle Cloud (OCI) Email Delivery driver of the Leyyo e-mail senders: SubmitRawEmail of its submission API through the OCI SDK (OCI request signing), the MIME written by nodemailer",
   "keywords": [
     "leyyo",
@@ -57,11 +57,11 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.140",
+    "@leyyo/core": "^2.0.144",
     "@leyyo/email": "^0.1.0"
   },
   "devDependencies": {
-    "@leyyo/core": "^2.0.140",
+    "@leyyo/core": "^2.0.144",
     "@leyyo/email": "*",
     "@leyyo/email-testing": "*",
     "@leyyo/test": "^2.0.27",
