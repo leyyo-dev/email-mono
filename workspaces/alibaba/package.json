@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-alibaba",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "description": "The Alibaba Cloud DirectMail driver of the Leyyo e-mail senders: SingleSendMail of its RPC API through HttpClient of @leyyo/http, signed with ACS3-HMAC-SHA256 (signature V3) by @leyyo/http-signers, without the SDK",
   "keywords": [
     "leyyo",
@@ -57,13 +57,13 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.112",
+    "@leyyo/core": "^2.0.140",
     "@leyyo/email": "^0.1.0",
     "@leyyo/http": "^2.0.23",
     "@leyyo/http-signers": "^0.1.0"
   },
   "devDependencies": {
-    "@leyyo/core": "^2.0.112",
+    "@leyyo/core": "^2.0.140",
     "@leyyo/email": "*",
     "@leyyo/email-testing": "*",
     "@leyyo/http": "^2.0.23",
