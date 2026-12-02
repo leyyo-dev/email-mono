@@ -9,3 +9,4 @@ export {
   type EmailSuiteRefusal,
   type EmailSuiteTarget,
 } from './suite.ts';
+export { emailTransportCheck, type EmailTransportCase } from './transport.ts';

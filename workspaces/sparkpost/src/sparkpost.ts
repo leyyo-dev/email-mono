@@ -18,6 +18,7 @@ import {
   type WireAttachment,
   type WireEmail,
   type WireTemplate,
+  type EmailTransport,
 } from '@leyyo/email';
 import {
   HttpClient,
@@ -67,6 +68,14 @@ const STATUSES: Readonly<Record<number, EmailErrorClass>> = {
  * is open.
  */
 export class EmailSparkpost extends EmailBase<HttpClient, EmailSparkpostOptions> {
+  /**
+   * The address the driver calls, for the transport policy of `@leyyo/core` (common-1660): an
+   * address given in the options; the default one is the provider's `https` address.
+   */
+  protected override transportOf(options: EmailSparkpostOptions): readonly EmailTransport[] {
+    return options.baseUrl === undefined ? [] : [{ address: options.baseUrl }];
+  }
+
   /** The setup of a SparkPost connection; `main` without a name. */
   static create(name?: string): EmailSparkpostSetup {
     return new EmailSparkpostSetup(
@@ -89,6 +98,7 @@ export class EmailSparkpost extends EmailBase<HttpClient, EmailSparkpostOptions>
     const timeoutMs = callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
     return Promise.resolve(
       new HttpClient({
+        ...this.insecureOption(),
         name: 'sparkpost',
         baseUrl: baseUrl ?? EMAIL_SPARKPOST_BASE_URL,
         // A third party: no correlation id, no baggage; only its own key. SparkPost takes the key

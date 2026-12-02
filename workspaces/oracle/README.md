@@ -50,19 +50,22 @@ import { EMAIL_ORACLE_CONFIG, EmailOracle } from '@leyyo/email-oracle';
 EmailOracle.configure(EMAIL_ORACLE_CONFIG); // `main`, EMAIL_ORACLE_*
 ```
 
-| Option          | `EMAIL_ORACLE_*`  | Default      | What it is                                                         |
-| --------------- | ----------------- | ------------ | ------------------------------------------------------------------ |
-| `tenancyId`     | `TENANCY_ID`      | required     | the OCID of the tenancy                                            |
-| `userId`        | `USER_ID`         | required     | the OCID of the user of the API signing key                        |
-| `fingerprint`   | `FINGERPRINT`     | required     | the fingerprint of the API signing key                             |
-| `privateKey`    | `PRIVATE_KEY`     | required     | the private key, PEM (escaped `\n` taken; a secret)                |
-| `passphrase`    | `PASSPHRASE`      | none         | the passphrase of the private key (a secret)                       |
-| `region`        | `REGION`          | required     | the region of the approved senders (`eu-frankfurt-1`)              |
-| `compartmentId` | `COMPARTMENT_ID`  | required     | the compartment of the approved senders                            |
-| `endpoint`      | `ENDPOINT`        | the region's | `https://cell0.submit.email.{region}.oci.oraclecloud.com` (a test) |
-| `from`          | `FROM`            | none         | the sender of the messages that give none (an approved sender)     |
-| `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute     | one send; `0` for no limit                                         |
-| `eager`         | `EAGER`           | `false`      | open at start, not on the first send; `EMAIL_EAGER` wins           |
+| Option          | `EMAIL_ORACLE_*`  | Default      | What it is                                                                                                    |
+| --------------- | ----------------- | ------------ | ------------------------------------------------------------------------------------------------------------- |
+| `tenancyId`     | `TENANCY_ID`      | required     | the OCID of the tenancy                                                                                       |
+| `userId`        | `USER_ID`         | required     | the OCID of the user of the API signing key                                                                   |
+| `fingerprint`   | `FINGERPRINT`     | required     | the fingerprint of the API signing key                                                                        |
+| `privateKey`    | `PRIVATE_KEY`     | required     | the private key, PEM (escaped `\n` taken; a secret)                                                           |
+| `passphrase`    | `PASSPHRASE`      | none         | the passphrase of the private key (a secret)                                                                  |
+| `region`        | `REGION`          | required     | the region of the approved senders (`eu-frankfurt-1`)                                                         |
+| `compartmentId` | `COMPARTMENT_ID`  | required     | the compartment of the approved senders                                                                       |
+| `endpoint`      | `ENDPOINT`        | the region's | `https://cell0.submit.email.{region}.oci.oraclecloud.com` (a test)                                            |
+| `insecure`      | `INSECURE_REASON` | none         | `{ reason }`: the exception from the transport policy of `@leyyo/core` for an `http://` endpoint off loopback |
+| `from`          | `FROM`            | none         | the sender of the messages that give none (an approved sender)                                                |
+| `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute     | one send; `0` for no limit                                                                                    |
+| `eager`         | `EAGER`           | `false`      | open at start, not on the first send; `EMAIL_EAGER` wins                                                      |
+
+Since 2026-12-02 (common-1660) an `endpoint` that leaves the machine without TLS (`http://` off loopback) is refused when the connection is attached, or at start for a config (`leyyo.core.transport.refused`); before, it went to the SDK as it was. `insecure: { reason }` (`EMAIL_ORACLE_INSECURE_REASON`) or the trusted network of the deployment (`TRANSPORT_TRUSTED_HOSTS`) lets it through; loopback needs neither.
 
 Every option but `from` and the limit is sealed. The driver reads no `~/.oci/config` and uses no
 instance or resource principal; it takes the API signing key from its options.

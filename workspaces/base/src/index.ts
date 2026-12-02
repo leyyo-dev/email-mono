@@ -9,6 +9,7 @@ export {
   type EmailErrorClass,
   type EmailOptions,
   type EmailSettings,
+  type EmailTransport,
 } from './base.ts';
 export { EMAIL_CONFIG, EmailConfig } from './config/email.config.ts';
 export { EmailConnectionScopeItems, type EmailConnectionScope } from './email-connection-scope.ts';

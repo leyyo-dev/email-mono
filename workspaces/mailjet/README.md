@@ -51,15 +51,18 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailMailjet.configure(EMAIL_MAILJET_CONFIG); // `main`, EMAIL_MAILJET_*
 ```
 
-| Option          | `EMAIL_MAILJET_*` | Default                   | What it is                                               |
-| --------------- | ----------------- | ------------------------- | -------------------------------------------------------- |
-| `apiKey`        | `API_KEY`         | required                  | the API key, the user of Basic authentication            |
-| `secretKey`     | `SECRET_KEY`      | required                  | the secret key, the password of Basic                    |
-| `baseUrl`       | `BASE_URL`        | `https://api.mailjet.com` | the address of the API (a proxy, a test)                 |
-| `sandboxMode`   | `SANDBOX_MODE`    | off                       | `SandboxMode: true`: checked, answered, not sent         |
-| `from`          | `FROM`            | none                      | the sender of the messages that give none                |
-| `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute                  | one send; also the client's limit; `0` for none          |
-| `eager`         | `EAGER`           | `false`                   | open at start, not on the first send; `EMAIL_EAGER` wins |
+| Option          | `EMAIL_MAILJET_*` | Default                   | What it is                                                                                                   |
+| --------------- | ----------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `apiKey`        | `API_KEY`         | required                  | the API key, the user of Basic authentication                                                                |
+| `secretKey`     | `SECRET_KEY`      | required                  | the secret key, the password of Basic                                                                        |
+| `baseUrl`       | `BASE_URL`        | `https://api.mailjet.com` | the address of the API (a proxy, a test)                                                                     |
+| `insecure`      | `INSECURE_REASON` | none                      | `{ reason }`: the exception from the transport policy of `@leyyo/core` for an `http://` baseUrl off loopback |
+| `sandboxMode`   | `SANDBOX_MODE`    | off                       | `SandboxMode: true`: checked, answered, not sent                                                             |
+| `from`          | `FROM`            | none                      | the sender of the messages that give none                                                                    |
+| `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute                  | one send; also the client's limit; `0` for none                                                              |
+| `eager`         | `EAGER`           | `false`                   | open at start, not on the first send; `EMAIL_EAGER` wins                                                     |
+
+Since 2026-12-02 (common-1660) an `http://` `baseUrl` off loopback is refused when the connection is attached, or at start for a config (`leyyo.core.transport.refused`), not on its first call; `insecure: { reason }` (`EMAIL_MAILJET_INSECURE_REASON`) or the trusted network of the deployment (`TRANSPORT_TRUSTED_HOSTS`) lets it through; loopback needs neither.
 
 `apiKey`, `secretKey`, `baseUrl` and `sandboxMode` are sealed. The client sends no correlation id
 and no baggage: only the keys, as Basic authentication.

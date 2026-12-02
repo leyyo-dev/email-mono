@@ -49,22 +49,25 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailAzure.configure(EMAIL_AZURE_CONFIG); // `main`, EMAIL_AZURE_*
 ```
 
-| Option                      | `EMAIL_AZURE_*`               | Default                             | What it is                                               |
-| --------------------------- | ----------------------------- | ----------------------------------- | -------------------------------------------------------- |
-| `tenantId`                  | `TENANT_ID`                   | the default chain's                 | the directory (tenant) id, or a domain of the tenant     |
-| `clientId`                  | `CLIENT_ID`                   | the default chain's                 | the application (client) id of the app registration      |
-| `clientSecret`              | `CLIENT_SECRET`               | none                                | a client secret of the app registration (a secret)       |
-| `clientCertificatePath`     | `CLIENT_CERTIFICATE_PATH`     | none                                | a PEM or PFX certificate of the app registration         |
-| `clientCertificatePassword` | `CLIENT_CERTIFICATE_PASSWORD` | none                                | the password of the certificate (a secret)               |
-| `federatedTokenFile`        | `FEDERATED_TOKEN_FILE`        | none                                | a workload identity token file (AKS)                     |
-| `managedIdentityClientId`   | `MANAGED_IDENTITY_CLIENT_ID`  | none                                | a user-assigned managed identity                         |
-| `authorityHost`             | `AUTHORITY_HOST`              | `https://login.microsoftonline.com` | the Entra ID of a national cloud                         |
-| `from`                      | `FROM`                        | none                                | the mailbox that sends the messages that give none       |
-| `saveToSentItems`           | `SAVE_TO_SENT_ITEMS`          | `false`                             | keep a copy of every message in the mailbox's Sent Items |
-| `graphUrl`                  | `GRAPH_URL`                   | `https://graph.microsoft.com/v1.0/` | the address of Graph (a national cloud, a test)          |
-| `connectTimeoutMs`          | `CONNECT_TIMEOUT_MS`          | 10 s                                | the first token, at connect                              |
-| `callTimeoutMs`             | `CALL_TIMEOUT_MS`             | 1 minute                            | one send; also the client's limit; `0` for none          |
-| `eager`                     | `EAGER`                       | `false`                             | open at start, not on the first send; `EMAIL_EAGER` wins |
+| Option                      | `EMAIL_AZURE_*`               | Default                             | What it is                                                                                                    |
+| --------------------------- | ----------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `tenantId`                  | `TENANT_ID`                   | the default chain's                 | the directory (tenant) id, or a domain of the tenant                                                          |
+| `clientId`                  | `CLIENT_ID`                   | the default chain's                 | the application (client) id of the app registration                                                           |
+| `clientSecret`              | `CLIENT_SECRET`               | none                                | a client secret of the app registration (a secret)                                                            |
+| `clientCertificatePath`     | `CLIENT_CERTIFICATE_PATH`     | none                                | a PEM or PFX certificate of the app registration                                                              |
+| `clientCertificatePassword` | `CLIENT_CERTIFICATE_PASSWORD` | none                                | the password of the certificate (a secret)                                                                    |
+| `federatedTokenFile`        | `FEDERATED_TOKEN_FILE`        | none                                | a workload identity token file (AKS)                                                                          |
+| `managedIdentityClientId`   | `MANAGED_IDENTITY_CLIENT_ID`  | none                                | a user-assigned managed identity                                                                              |
+| `authorityHost`             | `AUTHORITY_HOST`              | `https://login.microsoftonline.com` | the Entra ID of a national cloud                                                                              |
+| `from`                      | `FROM`                        | none                                | the mailbox that sends the messages that give none                                                            |
+| `saveToSentItems`           | `SAVE_TO_SENT_ITEMS`          | `false`                             | keep a copy of every message in the mailbox's Sent Items                                                      |
+| `graphUrl`                  | `GRAPH_URL`                   | `https://graph.microsoft.com/v1.0/` | the address of Graph (a national cloud, a test)                                                               |
+| `insecure`                  | `INSECURE_REASON`             | none                                | `{ reason }`: the exception from the transport policy of `@leyyo/core` for an `http://` graphUrl off loopback |
+| `connectTimeoutMs`          | `CONNECT_TIMEOUT_MS`          | 10 s                                | the first token, at connect                                                                                   |
+| `callTimeoutMs`             | `CALL_TIMEOUT_MS`             | 1 minute                            | one send; also the client's limit; `0` for none                                                               |
+| `eager`                     | `EAGER`                       | `false`                             | open at start, not on the first send; `EMAIL_EAGER` wins                                                      |
+
+Since 2026-12-02 (common-1660) an `http://` `graphUrl` off loopback is refused when the connection is attached, or at start for a config (`leyyo.core.transport.refused`), not on its first call; `insecure: { reason }` (`EMAIL_AZURE_INSECURE_REASON`) or the trusted network of the deployment (`TRANSPORT_TRUSTED_HOSTS`) lets it through; loopback needs neither.
 
 The credential options are those of `@leyyo/cloud-azure`: one source at most (a client secret
 or certificate with `tenantId` and `clientId`, a federated token file, a managed identity);

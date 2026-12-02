@@ -17,6 +17,7 @@ import {
   type WireAddress,
   type WireContentEmail,
   type WireEmail,
+  type EmailTransport,
 } from '@leyyo/email';
 import {
   HttpClient,
@@ -139,6 +140,14 @@ export class EmailCloudflare extends EmailBase<HttpClient, EmailCloudflareOption
   }
 
   /**
+   * The address the driver calls, for the transport policy of `@leyyo/core` (common-1660): an
+   * address given in the options; the default one is the provider's `https` address.
+   */
+  protected override transportOf(options: EmailCloudflareOptions): readonly EmailTransport[] {
+    return options.baseUrl === undefined ? [] : [{ address: options.baseUrl }];
+  }
+
+  /**
    * Creates the client; makes no call (a token allowed only to send may read nothing else).
    * @throws {DeveloperError} `leyyo.email.cloudflare.invalid-account`.
    */
@@ -159,6 +168,7 @@ export class EmailCloudflare extends EmailBase<HttpClient, EmailCloudflareOption
     const timeoutMs = callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
     return Promise.resolve(
       new HttpClient({
+        ...this.insecureOption(),
         name: 'cloudflare',
         baseUrl: baseUrl ?? EMAIL_CLOUDFLARE_BASE_URL,
         // A third party: no correlation id, no baggage; only its own token.

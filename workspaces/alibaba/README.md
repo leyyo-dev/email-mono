@@ -51,18 +51,21 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailAlibaba.configure(EMAIL_ALIBABA_CONFIG); // `main`, EMAIL_ALIBABA_*
 ```
 
-| Option                   | `EMAIL_ALIBABA_*`          | Default                    | What it is                                                |
-| ------------------------ | -------------------------- | -------------------------- | --------------------------------------------------------- |
-| `accessKeyId`            | `ACCESS_KEY_ID`            | required                   | the AccessKey id of a RAM user (a secret)                 |
-| `accessKeySecret`        | `ACCESS_KEY_SECRET`        | required                   | the AccessKey secret                                      |
-| `baseUrl`                | `BASE_URL`                 | `https://dm.aliyuncs.com/` | the address of the region's API                           |
-| `from`                   | `FROM`                     | none                       | the sender address of the messages that give none         |
-| `clickTrace`             | `CLICK_TRACE`              | DirectMail's (off)         | track opens and clicks (`ClickTrace`)                     |
-| `ipPoolId`               | `IP_POOL_ID`               | the shared pool            | the dedicated IP pool (`IpPoolId`)                        |
-| `unsubscribeLinkType`    | `UNSUBSCRIBE_LINK_TYPE`    | DirectMail's               | `disabled` or `default` (`UnSubscribeLinkType`)           |
-| `unsubscribeFilterLevel` | `UNSUBSCRIBE_FILTER_LEVEL` | DirectMail's               | `disabled`, `default`, `mailfrom`, `mailfrom_domain`, ... |
-| `callTimeoutMs`          | `CALL_TIMEOUT_MS`          | 1 minute                   | one send; also the client's limit; `0` for none           |
-| `eager`                  | `EAGER`                    | `false`                    | open at start, not on the first send; `EMAIL_EAGER` wins  |
+| Option                   | `EMAIL_ALIBABA_*`          | Default                    | What it is                                                                                                   |
+| ------------------------ | -------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `accessKeyId`            | `ACCESS_KEY_ID`            | required                   | the AccessKey id of a RAM user (a secret)                                                                    |
+| `accessKeySecret`        | `ACCESS_KEY_SECRET`        | required                   | the AccessKey secret                                                                                         |
+| `baseUrl`                | `BASE_URL`                 | `https://dm.aliyuncs.com/` | the address of the region's API                                                                              |
+| `insecure`               | `INSECURE_REASON`          | none                       | `{ reason }`: the exception from the transport policy of `@leyyo/core` for an `http://` baseUrl off loopback |
+| `from`                   | `FROM`                     | none                       | the sender address of the messages that give none                                                            |
+| `clickTrace`             | `CLICK_TRACE`              | DirectMail's (off)         | track opens and clicks (`ClickTrace`)                                                                        |
+| `ipPoolId`               | `IP_POOL_ID`               | the shared pool            | the dedicated IP pool (`IpPoolId`)                                                                           |
+| `unsubscribeLinkType`    | `UNSUBSCRIBE_LINK_TYPE`    | DirectMail's               | `disabled` or `default` (`UnSubscribeLinkType`)                                                              |
+| `unsubscribeFilterLevel` | `UNSUBSCRIBE_FILTER_LEVEL` | DirectMail's               | `disabled`, `default`, `mailfrom`, `mailfrom_domain`, ...                                                    |
+| `callTimeoutMs`          | `CALL_TIMEOUT_MS`          | 1 minute                   | one send; also the client's limit; `0` for none                                                              |
+| `eager`                  | `EAGER`                    | `false`                    | open at start, not on the first send; `EMAIL_EAGER` wins                                                     |
+
+Since 2026-12-02 (common-1660) an `http://` `baseUrl` off loopback is refused when the connection is attached, or at start for a config (`leyyo.core.transport.refused`), not on its first call; `insecure: { reason }` (`EMAIL_ALIBABA_INSECURE_REASON`) or the trusted network of the deployment (`TRANSPORT_TRUSTED_HOSTS`) lets it through; loopback needs neither.
 
 The keys and the address are sealed; the keys are secrets. The address names the region
 (signature V3 has no `RegionId`; `regionId` of 0.1 is gone). Sender addresses and their

@@ -53,17 +53,20 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailTencent.configure(EMAIL_TENCENT_CONFIG); // `main`, EMAIL_TENCENT_*
 ```
 
-| Option          | `EMAIL_TENCENT_*` | Default                           | What it is                                                                      |
-| --------------- | ----------------- | --------------------------------- | ------------------------------------------------------------------------------- |
-| `secretId`      | `SECRET_ID`       | required                          | the SecretId of an API key of a CAM user (a secret)                             |
-| `secretKey`     | `SECRET_KEY`      | required                          | the SecretKey                                                                   |
-| `region`        | `REGION`          | required                          | the region of the sender domain (`ap-singapore`, `ap-hongkong`, `ap-guangzhou`) |
-| `endpoint`      | `ENDPOINT`        | `https://ses.tencentcloudapi.com` | the address of the API                                                          |
-| `from`          | `FROM`            | none                              | the sender of the messages that give none                                       |
-| `triggerType`   | `TRIGGER_TYPE`    | Tencent's (`0`)                   | `1` for triggered messages (codes, receipts), `0` for others                    |
-| `unsubscribe`   | `UNSUBSCRIBE`     | Tencent's                         | the language of the unsubscribe link Tencent adds, `0` none                     |
-| `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute                          | one send; also the client's limit; `0` for none                                 |
-| `eager`         | `EAGER`           | `false`                           | open at start, not on the first send; `EMAIL_EAGER` wins                        |
+| Option          | `EMAIL_TENCENT_*` | Default                           | What it is                                                                                                    |
+| --------------- | ----------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `secretId`      | `SECRET_ID`       | required                          | the SecretId of an API key of a CAM user (a secret)                                                           |
+| `secretKey`     | `SECRET_KEY`      | required                          | the SecretKey                                                                                                 |
+| `region`        | `REGION`          | required                          | the region of the sender domain (`ap-singapore`, `ap-hongkong`, `ap-guangzhou`)                               |
+| `endpoint`      | `ENDPOINT`        | `https://ses.tencentcloudapi.com` | the address of the API                                                                                        |
+| `insecure`      | `INSECURE_REASON` | none                              | `{ reason }`: the exception from the transport policy of `@leyyo/core` for an `http://` endpoint off loopback |
+| `from`          | `FROM`            | none                              | the sender of the messages that give none                                                                     |
+| `triggerType`   | `TRIGGER_TYPE`    | Tencent's (`0`)                   | `1` for triggered messages (codes, receipts), `0` for others                                                  |
+| `unsubscribe`   | `UNSUBSCRIBE`     | Tencent's                         | the language of the unsubscribe link Tencent adds, `0` none                                                   |
+| `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute                          | one send; also the client's limit; `0` for none                                                               |
+| `eager`         | `EAGER`           | `false`                           | open at start, not on the first send; `EMAIL_EAGER` wins                                                      |
+
+Since 2026-12-02 (common-1660) an `http://` `endpoint` off loopback is refused when the connection is attached, or at start for a config (`leyyo.core.transport.refused`), not on its first call; `insecure: { reason }` (`EMAIL_TENCENT_INSECURE_REASON`) or the trusted network of the deployment (`TRANSPORT_TRUSTED_HOSTS`) lets it through; loopback needs neither.
 
 The key, the region and the endpoint are sealed; the key is a secret. An account of Tencent Cloud
 International uses `EMAIL_TENCENT_INTL_ENDPOINT` (`https://ses.intl.tencentcloudapi.com`; its

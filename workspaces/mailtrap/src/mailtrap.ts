@@ -13,6 +13,7 @@ import {
   type EmailSettings,
   type WireAddress,
   type WireEmail,
+  type EmailTransport,
 } from '@leyyo/email';
 import {
   HttpClient,
@@ -54,6 +55,14 @@ interface MailtrapAnswer {
 export class EmailMailtrap extends EmailBase<HttpClient, EmailMailtrapOptions> {
   private _path = 'api/send';
 
+  /**
+   * The address the driver calls, for the transport policy of `@leyyo/core` (common-1660): an
+   * address given in the options; the default one is the provider's `https` address.
+   */
+  protected override transportOf(options: EmailMailtrapOptions): readonly EmailTransport[] {
+    return options.baseUrl === undefined ? [] : [{ address: options.baseUrl }];
+  }
+
   /** The setup of a Mailtrap connection; `main` without a name. */
   static create(name?: string): EmailMailtrapSetup {
     return new EmailMailtrapSetup(
@@ -78,6 +87,7 @@ export class EmailMailtrap extends EmailBase<HttpClient, EmailMailtrapOptions> {
     this._path = isSandbox ? `api/send/${String(inboxId)}` : 'api/send';
     return Promise.resolve(
       new HttpClient({
+        ...this.insecureOption(),
         name: 'mailtrap',
         baseUrl: baseUrl ?? (isSandbox ? EMAIL_MAILTRAP_SANDBOX_URL : EMAIL_MAILTRAP_BASE_URL),
         // A third party: no correlation id, no baggage; only its own token.

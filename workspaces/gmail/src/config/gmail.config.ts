@@ -1,4 +1,4 @@
-import { Config, Field, Sealed } from '@leyyo/core';
+import { Config, Field, Sealed, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
 import { gcpCredentials, type GcpCredentialsOptions } from '@leyyo/cloud-gcp';
 
@@ -44,4 +44,6 @@ export class EmailGmailConfig extends gcpCredentials.fieldsOf(Object) implements
    * send). `EMAIL_EAGER` wins over it.
    */
   @Field('boolean | undefined') eager: boolean | undefined;
+  /** `EMAIL_GMAIL_INSECURE_REASON`: the exception from the transport policy, with its reason. */
+  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
 }

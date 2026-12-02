@@ -15,6 +15,7 @@ import {
   type EmailSettings,
   type WireEmail,
   type WireTemplate,
+  type EmailTransport,
 } from '@leyyo/email';
 import {
   HttpClient,
@@ -114,12 +115,21 @@ export class EmailAlibaba extends EmailBase<HttpClient, EmailAlibabaOptions> {
     super('alibaba', name, settings, undefined, hooks);
   }
 
+  /**
+   * The address the driver calls, for the transport policy of `@leyyo/core` (common-1660): an
+   * address given in the options; the default one is the provider's `https` address.
+   */
+  protected override transportOf(options: EmailAlibabaOptions): readonly EmailTransport[] {
+    return options.baseUrl === undefined ? [] : [{ address: options.baseUrl }];
+  }
+
   /** Creates the client; makes no call (a key allowed only to send may read nothing else). */
   protected open(): Promise<HttpClient> {
     const { baseUrl, callTimeoutMs, accessKeyId, accessKeySecret } = this.resolved();
     const timeoutMs = callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
     return Promise.resolve(
       new HttpClient({
+        ...this.insecureOption(),
         name: 'alibaba',
         baseUrl: baseUrl ?? EMAIL_ALIBABA_BASE_URL,
         // A third party: no correlation id, no baggage; only the signature of the key.

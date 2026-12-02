@@ -1,4 +1,4 @@
-import { Config, Field, Sealed, Secret } from '@leyyo/core';
+import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
 
 /** The FQN of `EmailCloudflareConfig`, its token in `.configure(...)`. */
@@ -50,4 +50,6 @@ export class EmailCloudflareConfig implements EmailCloudflareOptions {
    * send). `EMAIL_EAGER` wins over it.
    */
   @Field('boolean | undefined') eager: boolean | undefined;
+  /** `EMAIL_CLOUDFLARE_INSECURE_REASON`: the exception from the transport policy, with its reason. */
+  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
 }

@@ -15,6 +15,7 @@ import {
   type EmailSent,
   type EmailSettings,
   type WireEmail,
+  type EmailTransport,
 } from '@leyyo/email';
 import {
   HttpClient,
@@ -135,12 +136,21 @@ export class EmailTencent extends EmailBase<EmailTencentNative, EmailTencentOpti
     super('tencent', name, settings, undefined, hooks);
   }
 
+  /**
+   * The address the driver calls, for the transport policy of `@leyyo/core` (common-1660): an
+   * address given in the options; the default one is the provider's `https` address.
+   */
+  protected override transportOf(options: EmailTencentOptions): readonly EmailTransport[] {
+    return options.endpoint === undefined ? [] : [{ address: options.endpoint }];
+  }
+
   /** Creates the client; makes no call (a key allowed only to send may read nothing else). */
   protected open(): Promise<EmailTencentNative> {
     const { secretId, secretKey, region, endpoint, callTimeoutMs } = this.resolved();
     const timeoutMs = callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
     return Promise.resolve(
       new HttpClient({
+        ...this.insecureOption(),
         name: 'tencent',
         baseUrl: endpoint ?? EMAIL_TENCENT_ENDPOINT,
         // A third party: no correlation id, no baggage; only the signature of the key.

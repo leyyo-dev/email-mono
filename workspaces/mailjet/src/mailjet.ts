@@ -14,6 +14,7 @@ import {
   type WireAddress,
   type WireAttachment,
   type WireEmail,
+  type EmailTransport,
 } from '@leyyo/email';
 import {
   HttpClient,
@@ -70,6 +71,14 @@ const OCTET_STREAM = 'application/octet-stream';
 export class EmailMailjet extends EmailBase<HttpClient, EmailMailjetOptions> {
   private _isSandbox = false;
 
+  /**
+   * The address the driver calls, for the transport policy of `@leyyo/core` (common-1660): an
+   * address given in the options; the default one is the provider's `https` address.
+   */
+  protected override transportOf(options: EmailMailjetOptions): readonly EmailTransport[] {
+    return options.baseUrl === undefined ? [] : [{ address: options.baseUrl }];
+  }
+
   /** The setup of a Mailjet connection; `main` without a name. */
   static create(name?: string): EmailMailjetSetup {
     return new EmailMailjetSetup(
@@ -93,6 +102,7 @@ export class EmailMailjet extends EmailBase<HttpClient, EmailMailjetOptions> {
     this._isSandbox = sandboxMode === true;
     return Promise.resolve(
       new HttpClient({
+        ...this.insecureOption(),
         name: 'mailjet',
         baseUrl: baseUrl ?? EMAIL_MAILJET_BASE_URL,
         // A third party: no correlation id, no baggage; only its own keys.

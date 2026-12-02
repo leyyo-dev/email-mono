@@ -14,6 +14,7 @@ import {
   type EmailSent,
   type EmailSettings,
   type WireEmail,
+  type EmailTransport,
 } from '@leyyo/email';
 import {
   HttpClient,
@@ -67,6 +68,14 @@ const NAMES: Readonly<Record<string, EmailErrorClass>> = {
  * wrong key shows at the first send and `ping` only checks that the connection is open.
  */
 export class EmailResend extends EmailBase<HttpClient, EmailResendOptions> {
+  /**
+   * The address the driver calls, for the transport policy of `@leyyo/core` (common-1660): an
+   * address given in the options; the default one is the provider's `https` address.
+   */
+  protected override transportOf(options: EmailResendOptions): readonly EmailTransport[] {
+    return options.baseUrl === undefined ? [] : [{ address: options.baseUrl }];
+  }
+
   /** The setup of a Resend connection; `main` without a name. */
   static create(name?: string): EmailResendSetup {
     return new EmailResendSetup(
@@ -89,6 +98,7 @@ export class EmailResend extends EmailBase<HttpClient, EmailResendOptions> {
     const timeoutMs = callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
     return Promise.resolve(
       new HttpClient({
+        ...this.insecureOption(),
         name: 'resend',
         baseUrl: baseUrl ?? EMAIL_RESEND_BASE_URL,
         // A third party: no correlation id, no baggage; only its own key.

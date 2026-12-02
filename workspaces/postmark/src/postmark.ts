@@ -17,6 +17,7 @@ import {
   type WireAddress,
   type WireEmail,
   type WireTemplate,
+  type EmailTransport,
 } from '@leyyo/email';
 import {
   HttpClient,
@@ -88,12 +89,21 @@ export class EmailPostmark extends EmailBase<HttpClient, EmailPostmarkOptions> {
     super('postmark', name, settings, undefined, hooks);
   }
 
+  /**
+   * The address the driver calls, for the transport policy of `@leyyo/core` (common-1660): an
+   * address given in the options; the default one is the provider's `https` address.
+   */
+  protected override transportOf(options: EmailPostmarkOptions): readonly EmailTransport[] {
+    return options.baseUrl === undefined ? [] : [{ address: options.baseUrl }];
+  }
+
   /** Creates the client and checks the token within the connect limit. */
   protected async open(): Promise<HttpClient> {
     const { serverToken, baseUrl, messageStream, connectTimeoutMs, callTimeoutMs } =
       this.resolved();
     const timeoutMs = callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
     const client = new HttpClient({
+      ...this.insecureOption(),
       name: 'postmark',
       baseUrl: baseUrl ?? EMAIL_POSTMARK_BASE_URL,
       // A third party: no correlation id, no baggage, no bearer token; its own header only.

@@ -16,6 +16,7 @@ import {
   type WireAddress,
   type WireContentEmail,
   type WireEmail,
+  type EmailTransport,
 } from '@leyyo/email';
 import {
   HttpClient,
@@ -119,10 +120,27 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
   }
 
   /**
+   * The endpoint the driver calls, from the connection string or the options, for the transport
+   * policy of `@leyyo/core` (common-1660): the access key signs every request and Entra ID sends a
+   * token, so neither goes over plain HTTP off loopback without an exception. A connection string
+   * that cannot be read is left to the open, which reports it.
+   */
+  protected override transportOf(options: EmailAcsOptions): readonly EmailTransport[] {
+    if (options.connectionString !== undefined) {
+      try {
+        return [{ address: parseAzureConnectionString(options.connectionString).endpoint }];
+      } catch {
+        return [];
+      }
+    }
+    return options.endpoint === undefined ? [] : [{ address: options.endpoint }];
+  }
+
+  /**
    * Creates the client with the access key's signature, or with the Entra ID token, taking the
    * first token within the connect limit (a wrong tenant, client or secret stops the start).
    * @throws {DeveloperError} `leyyo.email.acs.missing-credentials`, `leyyo.email.acs.invalid-tenant`,
-   * `leyyo.email.acs.repeated-credential`, `leyyo.email.acs.insecure-endpoint`,
+   * `leyyo.email.acs.repeated-credential`,
    * `leyyo.http.signers.invalid-connection-string` of a broken connection string, and
    * `leyyo.cloud.azure.*` when the Entra ID options don't fit together.
    */
@@ -154,15 +172,21 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
       const { endpoint, accessKey } = parseAzureConnectionString(options.connectionString);
       return new HttpClient({
         ...common,
-        baseUrl: this._secureEndpointOf(endpoint),
+        ...this.insecureOption(),
+        baseUrl: endpoint.replace(/\/+$/, ''),
         signer: azureHmacSigner({ accessKey }),
       });
     }
-    const endpoint = this._secureEndpointOf(this._entraEndpointOf(options));
+    const endpoint = this._entraEndpointOf(options).replace(/\/+$/, '');
     const token = this._tokenOf(options);
     await this._limited(token(), options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS);
     this._token = token;
-    return new HttpClient({ ...common, baseUrl: endpoint, tokenProvider: token });
+    return new HttpClient({
+      ...this.insecureOption(),
+      ...common,
+      baseUrl: endpoint,
+      tokenProvider: token,
+    });
   }
 
   protected disconnect(): Promise<void> {
@@ -365,27 +389,6 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
         ? {}
         : { userEngagementTrackingDisabled: this._isTrackingDisabled }),
     };
-  }
-
-  /**
-   * The endpoint without a trailing `/`; plain `http:` only to this machine (a test server), so the
-   * signature or the token never crosses a network unencrypted.
-   * @throws {DeveloperError} `leyyo.email.acs.insecure-endpoint` for `http:` to another host.
-   */
-  private _secureEndpointOf(endpoint: string): string {
-    const { protocol, hostname } = new URL(endpoint);
-    if (protocol === 'http:' && !['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) {
-      throw new DeveloperError(
-        'leyyo.email.acs.insecure-endpoint',
-        'The endpoint of an ACS e-mail connection is https',
-        {
-          connection: this.name,
-          hint: 'The access key signs every request and Entra ID gives a token; neither goes over plain HTTP, but to this machine (a test server).',
-          fix: 'Give the endpoint of the resource as the portal shows it: https://<resource>.communication.azure.com/.',
-        },
-      );
-    }
-    return endpoint.replace(/\/+$/, '');
   }
 
   /** A mailbox as ACS takes it. */

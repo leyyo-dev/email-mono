@@ -50,14 +50,17 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailSendgrid.named('marketing').configure(EMAIL_SENDGRID_CONFIG); // EMAIL_SENDGRID_MARKETING_*
 ```
 
-| Option             | `EMAIL_SENDGRID_*`   | Default                    | What it is                                               |
-| ------------------ | -------------------- | -------------------------- | -------------------------------------------------------- |
-| `apiKey`           | `API_KEY`            | required                   | the API key (scope `mail.send`), `Authorization: Bearer` |
-| `baseUrl`          | `BASE_URL`           | `https://api.sendgrid.com` | the address of the API (`https://api.eu.sendgrid.com`)   |
-| `from`             | `FROM`               | none                       | the sender of the messages that give none                |
-| `connectTimeoutMs` | `CONNECT_TIMEOUT_MS` | 10 s                       | the check of the key at connect                          |
-| `callTimeoutMs`    | `CALL_TIMEOUT_MS`    | 1 minute                   | one send or ping; also the client's limit; `0` for none  |
-| `eager`            | `EAGER`              | `false`                    | open at start, not on the first send; `EMAIL_EAGER` wins |
+| Option             | `EMAIL_SENDGRID_*`   | Default                    | What it is                                                                                                   |
+| ------------------ | -------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `apiKey`           | `API_KEY`            | required                   | the API key (scope `mail.send`), `Authorization: Bearer`                                                     |
+| `baseUrl`          | `BASE_URL`           | `https://api.sendgrid.com` | the address of the API (`https://api.eu.sendgrid.com`)                                                       |
+| `insecure`         | `INSECURE_REASON`    | none                       | `{ reason }`: the exception from the transport policy of `@leyyo/core` for an `http://` baseUrl off loopback |
+| `from`             | `FROM`               | none                       | the sender of the messages that give none                                                                    |
+| `connectTimeoutMs` | `CONNECT_TIMEOUT_MS` | 10 s                       | the check of the key at connect                                                                              |
+| `callTimeoutMs`    | `CALL_TIMEOUT_MS`    | 1 minute                   | one send or ping; also the client's limit; `0` for none                                                      |
+| `eager`            | `EAGER`              | `false`                    | open at start, not on the first send; `EMAIL_EAGER` wins                                                     |
+
+Since 2026-12-02 (common-1660) an `http://` `baseUrl` off loopback is refused when the connection is attached, or at start for a config (`leyyo.core.transport.refused`), not on its first call; `insecure: { reason }` (`EMAIL_SENDGRID_INSECURE_REASON`) or the trusted network of the deployment (`TRANSPORT_TRUSTED_HOSTS`) lets it through; loopback needs neither.
 
 `apiKey` and `baseUrl` are sealed. The client sends no correlation id and no baggage: only the key.
 

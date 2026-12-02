@@ -17,6 +17,7 @@ import {
   type WireAddress,
   type WireContentEmail,
   type WireEmail,
+  type EmailTransport,
 } from '@leyyo/email';
 import {
   HttpClient,
@@ -115,6 +116,14 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
   }
 
   /**
+   * The address the driver calls, for the transport policy of `@leyyo/core` (common-1660): an
+   * address given in the options; the default one is the provider's `https` address.
+   */
+  protected override transportOf(options: EmailGmailOptions): readonly EmailTransport[] {
+    return options.apiUrl === undefined ? [] : [{ address: options.apiUrl }];
+  }
+
+  /**
    * Creates the client of Gmail and takes the token of the options' `from` within the connect
    * limit (a wrong key, a missing delegation or an unknown mailbox stops the start). Without a
    * `from` no mailbox is known before the first send: an eager connection then takes a token of
@@ -130,6 +139,7 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
     const limit = timeoutMs === 0 ? {} : { timeoutMs };
     // A third party: no correlation id, no baggage.
     const client = new HttpClient({
+      ...this.insecureOption(),
       name: 'gmail',
       baseUrl: options.apiUrl ?? EMAIL_GMAIL_API_URL,
       shouldSendCorrelationId: false,

@@ -50,15 +50,18 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailPostmark.configure(EMAIL_POSTMARK_CONFIG); // `main`, EMAIL_POSTMARK_*
 ```
 
-| Option             | `EMAIL_POSTMARK_*`   | Default                       | What it is                                               |
-| ------------------ | -------------------- | ----------------------------- | -------------------------------------------------------- |
-| `serverToken`      | `SERVER_TOKEN`       | required                      | the server token, `X-Postmark-Server-Token`              |
-| `messageStream`    | `MESSAGE_STREAM`     | Postmark's `outbound`         | the message stream (`broadcast` for bulk)                |
-| `baseUrl`          | `BASE_URL`           | `https://api.postmarkapp.com` | the address of the API (a proxy, a test)                 |
-| `from`             | `FROM`               | none                          | the sender of the messages that give none                |
-| `connectTimeoutMs` | `CONNECT_TIMEOUT_MS` | 10 s                          | the check of the token at connect                        |
-| `callTimeoutMs`    | `CALL_TIMEOUT_MS`    | 1 minute                      | one send or ping; also the client's limit; `0` for none  |
-| `eager`            | `EAGER`              | `false`                       | open at start, not on the first send; `EMAIL_EAGER` wins |
+| Option             | `EMAIL_POSTMARK_*`   | Default                       | What it is                                                                                                   |
+| ------------------ | -------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `serverToken`      | `SERVER_TOKEN`       | required                      | the server token, `X-Postmark-Server-Token`                                                                  |
+| `messageStream`    | `MESSAGE_STREAM`     | Postmark's `outbound`         | the message stream (`broadcast` for bulk)                                                                    |
+| `baseUrl`          | `BASE_URL`           | `https://api.postmarkapp.com` | the address of the API (a proxy, a test)                                                                     |
+| `insecure`         | `INSECURE_REASON`    | none                          | `{ reason }`: the exception from the transport policy of `@leyyo/core` for an `http://` baseUrl off loopback |
+| `from`             | `FROM`               | none                          | the sender of the messages that give none                                                                    |
+| `connectTimeoutMs` | `CONNECT_TIMEOUT_MS` | 10 s                          | the check of the token at connect                                                                            |
+| `callTimeoutMs`    | `CALL_TIMEOUT_MS`    | 1 minute                      | one send or ping; also the client's limit; `0` for none                                                      |
+| `eager`            | `EAGER`              | `false`                       | open at start, not on the first send; `EMAIL_EAGER` wins                                                     |
+
+Since 2026-12-02 (common-1660) an `http://` `baseUrl` off loopback is refused when the connection is attached, or at start for a config (`leyyo.core.transport.refused`), not on its first call; `insecure: { reason }` (`EMAIL_POSTMARK_INSECURE_REASON`) or the trusted network of the deployment (`TRANSPORT_TRUSTED_HOSTS`) lets it through; loopback needs neither.
 
 `serverToken`, `messageStream` and `baseUrl` are sealed. The client sends no correlation id, no
 baggage and no `Authorization`: only the server token in its own header. Postmark's test token

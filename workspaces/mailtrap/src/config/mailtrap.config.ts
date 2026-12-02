@@ -1,4 +1,4 @@
-import { Config, Field, Sealed, Secret } from '@leyyo/core';
+import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
 
 /** The FQN of `EmailMailtrapConfig`, its token in `.configure(...)`. */
@@ -48,4 +48,6 @@ export class EmailMailtrapConfig implements EmailMailtrapOptions {
    * send). `EMAIL_EAGER` wins over it.
    */
   @Field('boolean | undefined') eager: boolean | undefined;
+  /** `EMAIL_MAILTRAP_INSECURE_REASON`: the exception from the transport policy, with its reason. */
+  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
 }

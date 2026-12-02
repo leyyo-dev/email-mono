@@ -49,24 +49,27 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailAcs.configure(EMAIL_ACS_CONFIG); // `main`, EMAIL_ACS_*
 ```
 
-| Option                           | `EMAIL_ACS_*`                       | Default                             | What it is                                                  |
-| -------------------------------- | ----------------------------------- | ----------------------------------- | ----------------------------------------------------------- |
-| `connectionString`               | `CONNECTION_STRING`                 | none                                | `endpoint=...;accesskey=...` of the resource (a secret)     |
-| `endpoint`                       | `ENDPOINT`                          | none                                | `https://<resource>.communication.azure.com`, with Entra ID |
-| `tenantId`                       | `TENANT_ID`                         | the default chain's                 | the tenant of the Entra ID application                      |
-| `clientId`                       | `CLIENT_ID`                         | the default chain's                 | the application (client) id                                 |
-| `clientSecret`                   | `CLIENT_SECRET`                     | none                                | a client secret of the application (a secret)               |
-| `clientCertificatePath`          | `CLIENT_CERTIFICATE_PATH`           | none                                | a PEM or PFX certificate of the application                 |
-| `clientCertificatePassword`      | `CLIENT_CERTIFICATE_PASSWORD`       | none                                | the password of the certificate (a secret)                  |
-| `federatedTokenFile`             | `FEDERATED_TOKEN_FILE`              | none                                | a workload identity token file (AKS)                        |
-| `managedIdentityClientId`        | `MANAGED_IDENTITY_CLIENT_ID`        | none                                | a user-assigned managed identity                            |
-| `authorityHost`                  | `AUTHORITY_HOST`                    | `https://login.microsoftonline.com` | the Entra ID of a national cloud                            |
-| `apiVersion`                     | `API_VERSION`                       | `2025-09-01`                        | the version of the Email API                                |
-| `from`                           | `FROM`                              | none                                | the sender of the messages that give none                   |
-| `userEngagementTrackingDisabled` | `USER_ENGAGEMENT_TRACKING_DISABLED` | the resource's setting              | turn open and click tracking off for the messages           |
-| `connectTimeoutMs`               | `CONNECT_TIMEOUT_MS`                | 10 s                                | the first Entra ID token, at connect                        |
-| `callTimeoutMs`                  | `CALL_TIMEOUT_MS`                   | 1 minute                            | one send; also the request's limit; `0` for none            |
-| `eager`                          | `EAGER`                             | `false`                             | open at start, not on the first send; `EMAIL_EAGER` wins    |
+| Option                           | `EMAIL_ACS_*`                       | Default                             | What it is                                                                                                    |
+| -------------------------------- | ----------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `connectionString`               | `CONNECTION_STRING`                 | none                                | `endpoint=...;accesskey=...` of the resource (a secret)                                                       |
+| `endpoint`                       | `ENDPOINT`                          | none                                | `https://<resource>.communication.azure.com`, with Entra ID                                                   |
+| `insecure`                       | `INSECURE_REASON`                   | none                                | `{ reason }`: the exception from the transport policy of `@leyyo/core` for an `http://` endpoint off loopback |
+| `tenantId`                       | `TENANT_ID`                         | the default chain's                 | the tenant of the Entra ID application                                                                        |
+| `clientId`                       | `CLIENT_ID`                         | the default chain's                 | the application (client) id                                                                                   |
+| `clientSecret`                   | `CLIENT_SECRET`                     | none                                | a client secret of the application (a secret)                                                                 |
+| `clientCertificatePath`          | `CLIENT_CERTIFICATE_PATH`           | none                                | a PEM or PFX certificate of the application                                                                   |
+| `clientCertificatePassword`      | `CLIENT_CERTIFICATE_PASSWORD`       | none                                | the password of the certificate (a secret)                                                                    |
+| `federatedTokenFile`             | `FEDERATED_TOKEN_FILE`              | none                                | a workload identity token file (AKS)                                                                          |
+| `managedIdentityClientId`        | `MANAGED_IDENTITY_CLIENT_ID`        | none                                | a user-assigned managed identity                                                                              |
+| `authorityHost`                  | `AUTHORITY_HOST`                    | `https://login.microsoftonline.com` | the Entra ID of a national cloud                                                                              |
+| `apiVersion`                     | `API_VERSION`                       | `2025-09-01`                        | the version of the Email API                                                                                  |
+| `from`                           | `FROM`                              | none                                | the sender of the messages that give none                                                                     |
+| `userEngagementTrackingDisabled` | `USER_ENGAGEMENT_TRACKING_DISABLED` | the resource's setting              | turn open and click tracking off for the messages                                                             |
+| `connectTimeoutMs`               | `CONNECT_TIMEOUT_MS`                | 10 s                                | the first Entra ID token, at connect                                                                          |
+| `callTimeoutMs`                  | `CALL_TIMEOUT_MS`                   | 1 minute                            | one send; also the request's limit; `0` for none                                                              |
+| `eager`                          | `EAGER`                             | `false`                             | open at start, not on the first send; `EMAIL_EAGER` wins                                                      |
+
+Since 2026-12-02 (common-1660) an `http://` `endpoint` off loopback is refused when the connection is attached, or at start for a config (`leyyo.core.transport.refused`), not on its first call; `insecure: { reason }` (`EMAIL_ACS_INSECURE_REASON`) or the trusted network of the deployment (`TRANSPORT_TRUSTED_HOSTS`) lets it through; loopback needs neither.
 
 Give either `connectionString`, or `endpoint` with the Entra ID options of `@leyyo/cloud-azure`
 (a client secret or certificate with `tenantId` and `clientId`, a workload or managed identity;
@@ -75,8 +78,10 @@ Give either `connectionString`, or `endpoint` with the Entra ID options of `@ley
 (`leyyo.email.acs.repeated-credential`), Entra ID options that don't fit together
 (`leyyo.cloud.azure.*`) and a broken connection
 string (`leyyo.http.signers.invalid-connection-string`, naming what is missing).
-An endpoint with plain `http:` is refused unless it is this machine
-(`leyyo.email.acs.insecure-endpoint`). Every option but `from`,
+An endpoint with plain `http:` off loopback is refused at attach, or at start for a config, by
+the transport policy of `@leyyo/core` (`leyyo.core.transport.refused`; until 2026-12-02 the driver's
+own `leyyo.email.acs.insecure-endpoint` at connect), unless the connection has
+`insecure: { reason }` (`EMAIL_ACS_INSECURE_REASON`) or its host is in `TRANSPORT_TRUSTED_HOSTS`. Every option but `from`,
 the tracking and the limits is sealed.
 
 ## Setting up the resource

@@ -53,16 +53,19 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailGmail.configure(EMAIL_GMAIL_CONFIG); // `main`, EMAIL_GMAIL_*
 ```
 
-| Option                      | `EMAIL_GMAIL_*`                         | Default                                  | What it is                                               |
-| --------------------------- | --------------------------------------- | ---------------------------------------- | -------------------------------------------------------- |
-| `credentialsJson`           | `CREDENTIALS_JSON`                      | ADC (`GOOGLE_APPLICATION_CREDENTIALS`)   | the JSON key file of the service account (a secret)      |
-| `projectId`                 | `PROJECT_ID`, or `GOOGLE_CLOUD_PROJECT` | the key's                                | the project of the credentials                           |
-| `impersonateServiceAccount` | `IMPERSONATE_SERVICE_ACCOUNT`           | none                                     | refused: delegation needs the account's own key          |
-| `from`                      | `FROM`                                  | none                                     | the mailbox that sends the messages that give none       |
-| `apiUrl`                    | `API_URL`                               | `https://gmail.googleapis.com/gmail/v1/` | the address of the Gmail API (a test)                    |
-| `connectTimeoutMs`          | `CONNECT_TIMEOUT_MS`                    | 10 s                                     | the token taken at connect                               |
-| `callTimeoutMs`             | `CALL_TIMEOUT_MS`                       | 1 minute                                 | one send; also the clients' limit; `0` for none          |
-| `eager`                     | `EAGER`                                 | `false`                                  | open at start, not on the first send; `EMAIL_EAGER` wins |
+| Option                      | `EMAIL_GMAIL_*`                         | Default                                  | What it is                                                                                                  |
+| --------------------------- | --------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `credentialsJson`           | `CREDENTIALS_JSON`                      | ADC (`GOOGLE_APPLICATION_CREDENTIALS`)   | the JSON key file of the service account (a secret)                                                         |
+| `projectId`                 | `PROJECT_ID`, or `GOOGLE_CLOUD_PROJECT` | the key's                                | the project of the credentials                                                                              |
+| `impersonateServiceAccount` | `IMPERSONATE_SERVICE_ACCOUNT`           | none                                     | refused: delegation needs the account's own key                                                             |
+| `from`                      | `FROM`                                  | none                                     | the mailbox that sends the messages that give none                                                          |
+| `apiUrl`                    | `API_URL`                               | `https://gmail.googleapis.com/gmail/v1/` | the address of the Gmail API (a test)                                                                       |
+| `insecure`                  | `INSECURE_REASON`                       | none                                     | `{ reason }`: the exception from the transport policy of `@leyyo/core` for an `http://` apiUrl off loopback |
+| `connectTimeoutMs`          | `CONNECT_TIMEOUT_MS`                    | 10 s                                     | the token taken at connect                                                                                  |
+| `callTimeoutMs`             | `CALL_TIMEOUT_MS`                       | 1 minute                                 | one send; also the clients' limit; `0` for none                                                             |
+| `eager`                     | `EAGER`                                 | `false`                                  | open at start, not on the first send; `EMAIL_EAGER` wins                                                    |
+
+Since 2026-12-02 (common-1660) an `http://` `apiUrl` off loopback is refused when the connection is attached, or at start for a config (`leyyo.core.transport.refused`), not on its first call; `insecure: { reason }` (`EMAIL_GMAIL_INSECURE_REASON`) or the trusted network of the deployment (`TRANSPORT_TRUSTED_HOSTS`) lets it through; loopback needs neither.
 
 The credential options are those of `@leyyo/cloud-gcp`. Domain-wide delegation signs a JWT with
 the key of the service account, so the key is needed: the whole JSON key file in

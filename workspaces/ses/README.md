@@ -39,23 +39,26 @@ import { EMAIL_SES_CONFIG, EmailSes } from '@leyyo/email-ses';
 EmailSes.configure(EMAIL_SES_CONFIG); // `main`, EMAIL_SES_*
 ```
 
-| Option                 | `EMAIL_SES_*`             | Default                    | What it is                                               |
-| ---------------------- | ------------------------- | -------------------------- | -------------------------------------------------------- |
-| `region`               | `REGION`, or `AWS_REGION` | the SDK's                  | the region of the SES account                            |
-| `accessKeyId`          | `ACCESS_KEY_ID`           | the SDK's credential chain | the access key                                           |
-| `secretAccessKey`      | `SECRET_ACCESS_KEY`       | none                       | the secret of the access key                             |
-| `sessionToken`         | `SESSION_TOKEN`           | none                       | the session token of temporary credentials               |
-| `profile`              | `PROFILE`                 | none                       | a profile of `~/.aws/config`, SSO included               |
-| `roleArn`              | `ROLE_ARN`                | none                       | a role assumed with the base credentials                 |
-| `roleSessionName`      | `ROLE_SESSION_NAME`       | the SDK's                  | the session name of the assumed role                     |
-| `externalId`           | `EXTERNAL_ID`             | none                       | the external id of the role's trust policy               |
-| `webIdentityTokenFile` | `WEB_IDENTITY_TOKEN_FILE` | none                       | a web identity token, with `roleArn`                     |
-| `endpoint`             | `ENDPOINT`                | the region's               | the address of the API (a VPC endpoint, a test)          |
-| `configurationSetName` | `CONFIGURATION_SET_NAME`  | the identity's default     | the configuration set of every message                   |
-| `from`                 | `FROM`                    | none                       | the sender of the messages that give none                |
-| `connectTimeoutMs`     | `CONNECT_TIMEOUT_MS`      | 10 s                       | the connect of every request                             |
-| `callTimeoutMs`        | `CALL_TIMEOUT_MS`         | 1 minute                   | one send; also the SDK's request limit; `0` none         |
-| `eager`                | `EAGER`                   | `false`                    | open at start, not on the first send; `EMAIL_EAGER` wins |
+| Option                 | `EMAIL_SES_*`             | Default                    | What it is                                                                                                    |
+| ---------------------- | ------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `region`               | `REGION`, or `AWS_REGION` | the SDK's                  | the region of the SES account                                                                                 |
+| `accessKeyId`          | `ACCESS_KEY_ID`           | the SDK's credential chain | the access key                                                                                                |
+| `secretAccessKey`      | `SECRET_ACCESS_KEY`       | none                       | the secret of the access key                                                                                  |
+| `sessionToken`         | `SESSION_TOKEN`           | none                       | the session token of temporary credentials                                                                    |
+| `profile`              | `PROFILE`                 | none                       | a profile of `~/.aws/config`, SSO included                                                                    |
+| `roleArn`              | `ROLE_ARN`                | none                       | a role assumed with the base credentials                                                                      |
+| `roleSessionName`      | `ROLE_SESSION_NAME`       | the SDK's                  | the session name of the assumed role                                                                          |
+| `externalId`           | `EXTERNAL_ID`             | none                       | the external id of the role's trust policy                                                                    |
+| `webIdentityTokenFile` | `WEB_IDENTITY_TOKEN_FILE` | none                       | a web identity token, with `roleArn`                                                                          |
+| `endpoint`             | `ENDPOINT`                | the region's               | the address of the API (a VPC endpoint, a test)                                                               |
+| `insecure`             | `INSECURE_REASON`         | none                       | `{ reason }`: the exception from the transport policy of `@leyyo/core` for an `http://` endpoint off loopback |
+| `configurationSetName` | `CONFIGURATION_SET_NAME`  | the identity's default     | the configuration set of every message                                                                        |
+| `from`                 | `FROM`                    | none                       | the sender of the messages that give none                                                                     |
+| `connectTimeoutMs`     | `CONNECT_TIMEOUT_MS`      | 10 s                       | the connect of every request                                                                                  |
+| `callTimeoutMs`        | `CALL_TIMEOUT_MS`         | 1 minute                   | one send; also the SDK's request limit; `0` none                                                              |
+| `eager`                | `EAGER`                   | `false`                    | open at start, not on the first send; `EMAIL_EAGER` wins                                                      |
+
+Since 2026-12-02 (common-1660) an `endpoint` that leaves the machine without TLS (`http://` off loopback) is refused when the connection is attached, or at start for a config (`leyyo.core.transport.refused`); before, it went to the SDK as it was. `insecure: { reason }` (`EMAIL_SES_INSECURE_REASON`) or the trusted network of the deployment (`TRANSPORT_TRUSTED_HOSTS`) lets it through; loopback needs neither.
 
 The region and the credential fields are those of `@leyyo/cloud-aws`, sealed, the keys and the
 session token secrets. One source of base credentials at most (the keys, a profile or a web

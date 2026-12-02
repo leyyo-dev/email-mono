@@ -296,8 +296,9 @@ accounts/{accountId}/email/sending/send` of the API v4 with the API token as a b
     `leyyo.email.acs.repeated-credential`). The request, the answer and the operation id are those of
     decision 20 (one `POST emails:send`, no polling). An error code is read from `error.code` of the
     body only: `HttpClient` keeps no headers of an error answer, so `x-ms-error-code` alone (an
-    answer without a body) falls to the status. Plain `http:` is refused at connect unless it is
-    this machine (`leyyo.email.acs.insecure-endpoint`), as the pipeline refused it. Before the
+    answer without a body) falls to the status. Plain `http:` off loopback is refused by the transport
+    policy of `@leyyo/core` at attach (common-1660, 2026-12-02; the driver's own
+    `leyyo.email.acs.insecure-endpoint` at connect before), as the pipeline refused it. Before the
     Azure packages were removed, the policy of `@azure/communication-common` 2.5.0 (with
     `@azure/core-rest-pipeline` 1.25.1) and `azureHmacSigner` gave the same `x-ms-date`,
     `x-ms-content-sha256` and `Authorization` for a fixed request, key and time; those values are

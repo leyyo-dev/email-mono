@@ -14,6 +14,7 @@ import {
   type EmailSettings,
   type WireAttachment,
   type WireEmail,
+  type EmailTransport,
 } from '@leyyo/email';
 import {
   HttpClient,
@@ -50,6 +51,14 @@ const OCTET_STREAM = 'application/octet-stream';
 export class EmailMailgun extends EmailBase<HttpClient, EmailMailgunOptions> {
   private _path = '';
 
+  /**
+   * The address the driver calls, for the transport policy of `@leyyo/core` (common-1660): an
+   * address given in the options; the default one is the provider's `https` address.
+   */
+  protected override transportOf(options: EmailMailgunOptions): readonly EmailTransport[] {
+    return options.baseUrl === undefined ? [] : [{ address: options.baseUrl }];
+  }
+
   /** The setup of a Mailgun connection; `main` without a name. */
   static create(name?: string): EmailMailgunSetup {
     return new EmailMailgunSetup(
@@ -73,6 +82,7 @@ export class EmailMailgun extends EmailBase<HttpClient, EmailMailgunOptions> {
     this._path = `v3/${encodeURIComponent(domain)}/messages`;
     return Promise.resolve(
       new HttpClient({
+        ...this.insecureOption(),
         name: 'mailgun',
         baseUrl: baseUrl ?? EMAIL_MAILGUN_BASE_URL,
         // A third party: no correlation id, no baggage; only its own key.

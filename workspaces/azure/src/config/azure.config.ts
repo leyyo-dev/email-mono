@@ -1,4 +1,4 @@
-import { Config, Field, Sealed } from '@leyyo/core';
+import { Config, Field, Sealed, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
 import { azureCredentials, type AzureCredentialsOptions } from '@leyyo/cloud-azure';
 
@@ -56,4 +56,6 @@ export class EmailAzureConfig
    * send). `EMAIL_EAGER` wins over it.
    */
   @Field('boolean | undefined') eager: boolean | undefined;
+  /** `EMAIL_AZURE_INSECURE_REASON`: the exception from the transport policy, with its reason. */
+  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
 }

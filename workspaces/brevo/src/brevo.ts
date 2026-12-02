@@ -16,6 +16,7 @@ import {
   type EmailSettings,
   type WireAddress,
   type WireEmail,
+  type EmailTransport,
 } from '@leyyo/email';
 import {
   HttpClient,
@@ -84,11 +85,20 @@ export class EmailBrevo extends EmailBase<HttpClient, EmailBrevoOptions> {
     super('brevo', name, settings, undefined, hooks);
   }
 
+  /**
+   * The address the driver calls, for the transport policy of `@leyyo/core` (common-1660): an
+   * address given in the options; the default one is the provider's `https` address.
+   */
+  protected override transportOf(options: EmailBrevoOptions): readonly EmailTransport[] {
+    return options.baseUrl === undefined ? [] : [{ address: options.baseUrl }];
+  }
+
   /** Creates the client and checks the key within the connect limit. */
   protected async open(): Promise<HttpClient> {
     const { apiKey, baseUrl, connectTimeoutMs, callTimeoutMs } = this.resolved();
     const timeoutMs = callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
     const client = new HttpClient({
+      ...this.insecureOption(),
       name: 'brevo',
       baseUrl: baseUrl ?? EMAIL_BREVO_BASE_URL,
       // A third party: no correlation id, no baggage, no bearer token; its own header only.

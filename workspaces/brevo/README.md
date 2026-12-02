@@ -49,14 +49,17 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailBrevo.configure(EMAIL_BREVO_CONFIG); // `main`, EMAIL_BREVO_*
 ```
 
-| Option             | `EMAIL_BREVO_*`      | Default                 | What it is                                               |
-| ------------------ | -------------------- | ----------------------- | -------------------------------------------------------- |
-| `apiKey`           | `API_KEY`            | required                | the API key, `api-key`                                   |
-| `baseUrl`          | `BASE_URL`           | `https://api.brevo.com` | the address of the API (a proxy, a test)                 |
-| `from`             | `FROM`               | none                    | the sender of the messages that give none                |
-| `connectTimeoutMs` | `CONNECT_TIMEOUT_MS` | 10 s                    | the check of the key at connect                          |
-| `callTimeoutMs`    | `CALL_TIMEOUT_MS`    | 1 minute                | one send or ping; also the client's limit; `0` for none  |
-| `eager`            | `EAGER`              | `false`                 | open at start, not on the first send; `EMAIL_EAGER` wins |
+| Option             | `EMAIL_BREVO_*`      | Default                 | What it is                                                                                                   |
+| ------------------ | -------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `apiKey`           | `API_KEY`            | required                | the API key, `api-key`                                                                                       |
+| `baseUrl`          | `BASE_URL`           | `https://api.brevo.com` | the address of the API (a proxy, a test)                                                                     |
+| `insecure`         | `INSECURE_REASON`    | none                    | `{ reason }`: the exception from the transport policy of `@leyyo/core` for an `http://` baseUrl off loopback |
+| `from`             | `FROM`               | none                    | the sender of the messages that give none                                                                    |
+| `connectTimeoutMs` | `CONNECT_TIMEOUT_MS` | 10 s                    | the check of the key at connect                                                                              |
+| `callTimeoutMs`    | `CALL_TIMEOUT_MS`    | 1 minute                | one send or ping; also the client's limit; `0` for none                                                      |
+| `eager`            | `EAGER`              | `false`                 | open at start, not on the first send; `EMAIL_EAGER` wins                                                     |
+
+Since 2026-12-02 (common-1660) an `http://` `baseUrl` off loopback is refused when the connection is attached, or at start for a config (`leyyo.core.transport.refused`), not on its first call; `insecure: { reason }` (`EMAIL_BREVO_INSECURE_REASON`) or the trusted network of the deployment (`TRANSPORT_TRUSTED_HOSTS`) lets it through; loopback needs neither.
 
 `apiKey` and `baseUrl` are sealed. The client sends no correlation id, no baggage and no
 `Authorization`: only the key in its own header.

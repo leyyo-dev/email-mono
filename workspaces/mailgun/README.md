@@ -51,14 +51,17 @@ FetchProvider.create().client({ timeoutMs: 30_000 }).attach();
 EmailMailgun.configure(EMAIL_MAILGUN_CONFIG); // `main`, EMAIL_MAILGUN_*
 ```
 
-| Option          | `EMAIL_MAILGUN_*` | Default                   | What it is                                                 |
-| --------------- | ----------------- | ------------------------- | ---------------------------------------------------------- |
-| `apiKey`        | `API_KEY`         | required                  | the API key (a domain sending key is enough), Basic `api:` |
-| `domain`        | `DOMAIN`          | required                  | the sending domain, `/v3/{domain}/messages`                |
-| `baseUrl`       | `BASE_URL`        | `https://api.mailgun.net` | the address of the API; `https://api.eu.mailgun.net` in EU |
-| `from`          | `FROM`            | none                      | the sender of the messages that give none                  |
-| `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute                  | one send; also the client's limit; `0` for none            |
-| `eager`         | `EAGER`           | `false`                   | open at start, not on the first send; `EMAIL_EAGER` wins   |
+| Option          | `EMAIL_MAILGUN_*` | Default                   | What it is                                                                                                   |
+| --------------- | ----------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `apiKey`        | `API_KEY`         | required                  | the API key (a domain sending key is enough), Basic `api:`                                                   |
+| `domain`        | `DOMAIN`          | required                  | the sending domain, `/v3/{domain}/messages`                                                                  |
+| `baseUrl`       | `BASE_URL`        | `https://api.mailgun.net` | the address of the API; `https://api.eu.mailgun.net` in EU                                                   |
+| `insecure`      | `INSECURE_REASON` | none                      | `{ reason }`: the exception from the transport policy of `@leyyo/core` for an `http://` baseUrl off loopback |
+| `from`          | `FROM`            | none                      | the sender of the messages that give none                                                                    |
+| `callTimeoutMs` | `CALL_TIMEOUT_MS` | 1 minute                  | one send; also the client's limit; `0` for none                                                              |
+| `eager`         | `EAGER`           | `false`                   | open at start, not on the first send; `EMAIL_EAGER` wins                                                     |
+
+Since 2026-12-02 (common-1660) an `http://` `baseUrl` off loopback is refused when the connection is attached, or at start for a config (`leyyo.core.transport.refused`), not on its first call; `insecure: { reason }` (`EMAIL_MAILGUN_INSECURE_REASON`) or the trusted network of the deployment (`TRANSPORT_TRUSTED_HOSTS`) lets it through; loopback needs neither.
 
 `apiKey`, `domain` and `baseUrl` are sealed. The client sends no correlation id and no baggage:
 only the key, as Basic authentication with the user `api`. A domain created in Mailgun's EU region

@@ -354,18 +354,18 @@ describe('package', () => {
     });
   });
 
-  test('[email-t36] plain http to another host is a developer error', async () => {
+  test('[email-t36] plain http to another host is refused at attach by the transport policy', () => {
     attachFetch();
-    const email = EmailAcs.named('insecure')
-      .configure({
-        connectionString: connectionStringOf('http://velo.communication.azure.example'),
-        from: 'noreply@velo.example',
-      })
-      .attach();
-    const e = await testTool.rejectionOf(email.connect());
     assert.equal(
-      e instanceof DeveloperError ? e.code : undefined,
-      'leyyo.email.acs.insecure-endpoint',
+      testTool.codeOf(() =>
+        EmailAcs.named('insecure')
+          .configure({
+            connectionString: connectionStringOf('http://velo.communication.azure.example'),
+            from: 'noreply@velo.example',
+          })
+          .attach(),
+      ),
+      'leyyo.core.transport.refused',
     );
   });
 

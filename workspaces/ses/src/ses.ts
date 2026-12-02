@@ -16,6 +16,7 @@ import {
   type EmailSettings,
   type WireAddress,
   type WireEmail,
+  type EmailTransport,
 } from '@leyyo/email';
 import type * as Sesv2 from '@aws-sdk/client-sesv2';
 import type {
@@ -122,6 +123,14 @@ export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOp
   ) {
     super(tech, name, settings, library, hooks);
     this._options = library ?? {};
+  }
+
+  /**
+   * The address the driver calls, for the transport policy of `@leyyo/core` (common-1660): an
+   * address given in the options; the default one is the provider's `https` address.
+   */
+  protected override transportOf(options: EmailSesOptions): readonly EmailTransport[] {
+    return options.endpoint === undefined ? [] : [{ address: options.endpoint }];
   }
 
   /**

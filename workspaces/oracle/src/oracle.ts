@@ -15,6 +15,7 @@ import {
   type WireAddress,
   type WireContentEmail,
   type WireEmail,
+  type EmailTransport,
 } from '@leyyo/email';
 import type MailComposer from 'nodemailer/lib/mail-composer';
 import type common from 'oci-common';
@@ -86,6 +87,14 @@ export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
     hooks: HookSet<EmailHook> | undefined,
   ) {
     super('oracle', name, settings, undefined, hooks);
+  }
+
+  /**
+   * The address the driver calls, for the transport policy of `@leyyo/core` (common-1660): an
+   * address given in the options; the default one is the provider's `https` address.
+   */
+  protected override transportOf(options: EmailOracleOptions): readonly EmailTransport[] {
+    return options.endpoint === undefined ? [] : [{ address: options.endpoint }];
   }
 
   /** Creates the SDK's client; makes no call (a policy allowing only to send reads nothing). */

@@ -1,4 +1,4 @@
-import { Config, Field, Sealed } from '@leyyo/core';
+import { Config, Field, Sealed, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
 import { awsCredentials, type AwsCredentialsOptions } from '@leyyo/cloud-aws';
 
@@ -42,4 +42,6 @@ export class EmailSesConfig extends awsCredentials.fieldsOf(Object) implements E
    * send). `EMAIL_EAGER` wins over it.
    */
   @Field('boolean | undefined') eager: boolean | undefined;
+  /** `EMAIL_SES_INSECURE_REASON`: the exception from the transport policy, with its reason. */
+  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
 }

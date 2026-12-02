@@ -17,6 +17,7 @@ import {
   type WireAddress,
   type WireContentEmail,
   type WireEmail,
+  type EmailTransport,
 } from '@leyyo/email';
 import {
   HttpClient,
@@ -119,6 +120,14 @@ export class EmailAzure extends EmailBase<HttpClient, EmailAzureOptions> {
   }
 
   /**
+   * The address the driver calls, for the transport policy of `@leyyo/core` (common-1660): an
+   * address given in the options; the default one is the provider's `https` address.
+   */
+  protected override transportOf(options: EmailAzureOptions): readonly EmailTransport[] {
+    return options.graphUrl === undefined ? [] : [{ address: options.graphUrl }];
+  }
+
+  /**
    * Creates the client of Graph with the token of Entra ID (`@leyyo/cloud-azure`) and takes the
    * first token within the connect limit.
    * @throws {DeveloperError} `leyyo.email.azure.invalid-tenant`; `leyyo.cloud.azure.*` when the
@@ -144,6 +153,7 @@ export class EmailAzure extends EmailBase<HttpClient, EmailAzureOptions> {
     );
     const timeoutMs = callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
     const client = new HttpClient({
+      ...this.insecureOption(),
       name: 'azure',
       baseUrl: options.graphUrl ?? EMAIL_AZURE_GRAPH_URL,
       // A third party: no correlation id, no baggage; only the token of Entra ID.
