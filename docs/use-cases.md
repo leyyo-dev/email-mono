@@ -23,7 +23,8 @@ EmailPostmark.configure(EMAIL_POSTMARK_CONFIG); // `main`, EMAIL_POSTMARK_*
 EmailSmtp.named('alerts').configure(EMAIL_SMTP_CONFIG).optional(); // EMAIL_SMTP_ALERTS_*
 
 class ReceiptService {
-  @InjectEmail() accessor email!: EmailBase;
+  @InjectEmail()
+  accessor email!: EmailBase;
 }
 ```
 
@@ -117,7 +118,8 @@ EmailSendgrid.configure(EMAIL_SENDGRID_CONFIG); // EMAIL_SENDGRID_API_KEY
 EmailPostmark.configure(EMAIL_POSTMARK_CONFIG); // EMAIL_POSTMARK_SERVER_TOKEN
 
 class ReceiptService {
-  @InjectEmail() accessor email!: EmailBase;
+  @InjectEmail()
+  accessor email!: EmailBase;
   // email.send({ to, subject, html, attachments, tags }) stays as it is
 }
 ```
