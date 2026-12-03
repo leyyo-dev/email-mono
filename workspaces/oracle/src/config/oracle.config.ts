@@ -41,30 +41,52 @@ export interface EmailOracleOptions extends EmailOptions {
 @Config(EMAIL_ORACLE_CONFIG, { prefix: 'EMAIL_ORACLE', onDemand: true })
 export class EmailOracleConfig implements EmailOracleOptions {
   /** `EMAIL_ORACLE_TENANCY_ID`: the OCID of the tenancy. */
-  @Field('leyyo.core.PlainText') @Sealed() tenancyId!: string;
+  @Field('leyyo.core.PlainText')
+  @Sealed()
+  tenancyId!: string;
   /** `EMAIL_ORACLE_USER_ID`: the OCID of the user. */
-  @Field('leyyo.core.PlainText') @Sealed() userId!: string;
+  @Field('leyyo.core.PlainText')
+  @Sealed()
+  userId!: string;
   /** `EMAIL_ORACLE_FINGERPRINT`: the fingerprint of the API signing key. */
-  @Field('leyyo.core.PlainText') @Sealed() fingerprint!: string;
+  @Field('leyyo.core.PlainText')
+  @Sealed()
+  fingerprint!: string;
   /** `EMAIL_ORACLE_PRIVATE_KEY`: the private key, PEM. */
-  @Field('leyyo.core.PlainText') @Secret() @Sealed() privateKey!: string;
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  @Sealed()
+  privateKey!: string;
   /** `EMAIL_ORACLE_PASSPHRASE`: the passphrase of the private key. */
-  @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() passphrase: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Secret()
+  @Sealed()
+  passphrase: string | undefined;
   /** `EMAIL_ORACLE_REGION`: the region of the approved senders. */
-  @Field('leyyo.core.PlainText') @Sealed() region!: string;
+  @Field('leyyo.core.PlainText')
+  @Sealed()
+  region!: string;
   /** `EMAIL_ORACLE_COMPARTMENT_ID`: the compartment of the approved senders. */
-  @Field('leyyo.core.PlainText') @Sealed() compartmentId!: string;
+  @Field('leyyo.core.PlainText')
+  @Sealed()
+  compartmentId!: string;
   /** `EMAIL_ORACLE_ENDPOINT`: the address of the submission API; the region's when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() endpoint: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  endpoint: string | undefined;
   /** `EMAIL_ORACLE_FROM`: the sender of the messages that give none (an approved sender). */
-  @Field('leyyo.core.PlainText | undefined') from: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  from: string | undefined;
   /** `EMAIL_ORACLE_CALL_TIMEOUT_MS`: how long one send may take; 1 minute when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') callTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  callTimeoutMs: number | undefined;
   /**
    * `EMAIL_ORACLE_EAGER`: the connection opens at start; off when missing (it opens on its first
    * send). `EMAIL_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
   /** `EMAIL_ORACLE_INSECURE_REASON`: the exception from the transport policy, with its reason. */
-  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
+  @Field(TransportInsecureConfig)
+  insecure!: TransportInsecureConfig;
 }

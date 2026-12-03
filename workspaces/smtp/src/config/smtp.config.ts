@@ -57,30 +57,49 @@ export interface EmailSmtpOptions extends EmailOptions {
 @Config(EMAIL_SMTP_CONFIG, { prefix: 'EMAIL_SMTP', onDemand: true })
 export class EmailSmtpConfig implements EmailSmtpOptions {
   /** `EMAIL_SMTP_HOST`: the server's host name or address. */
-  @Field('leyyo.core.PlainText') @Sealed() host!: string;
+  @Field('leyyo.core.PlainText')
+  @Sealed()
+  host!: string;
   /** `EMAIL_SMTP_PORT`: the port; `587` when missing. */
-  @Field('leyyo.core.Integer | undefined') @Sealed() port: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  @Sealed()
+  port: number | undefined;
   /** `EMAIL_SMTP_SECURE`: implicit TLS; STARTTLS otherwise, required off loopback. */
-  @Field('boolean | undefined') @Sealed() secure: boolean | undefined;
+  @Field('boolean | undefined')
+  @Sealed()
+  secure: boolean | undefined;
   /** `EMAIL_SMTP_USER`: the user of SMTP AUTH; none when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() user: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  user: string | undefined;
   /** `EMAIL_SMTP_PASSWORD`: the password of the user. */
-  @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() password: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Secret()
+  @Sealed()
+  password: string | undefined;
   /** `EMAIL_SMTP_POOL`: keeps connections open and reuses them; `true` when missing. */
-  @Field('boolean | undefined') @Sealed() pool: boolean | undefined;
+  @Field('boolean | undefined')
+  @Sealed()
+  pool: boolean | undefined;
   /** `EMAIL_SMTP_INSECURE_REASON`: the exception from the transport policy, with its reason. */
-  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
+  @Field(TransportInsecureConfig)
+  insecure!: TransportInsecureConfig;
   /** `EMAIL_SMTP_FROM`: the sender of the messages that give none. */
-  @Field('leyyo.core.PlainText | undefined') from: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  from: string | undefined;
   /** `EMAIL_SMTP_TAGS_HEADER`: the header the tags go into; dropped when missing. */
-  @Field('leyyo.core.PlainText | undefined') tagsHeader: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  tagsHeader: string | undefined;
   /** `EMAIL_SMTP_CONNECT_TIMEOUT_MS`: how long connecting and the greeting may take; 10 s when missing. */
-  @Field('leyyo.core.Integer | undefined') connectTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  connectTimeoutMs: number | undefined;
   /** `EMAIL_SMTP_CALL_TIMEOUT_MS`: how long one send or ping may take; 1 minute when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') callTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  callTimeoutMs: number | undefined;
   /**
    * `EMAIL_SMTP_EAGER`: the connection opens at start; off when missing (it opens on its first
    * send). `EMAIL_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
 }

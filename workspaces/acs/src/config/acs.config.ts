@@ -54,25 +54,37 @@ export interface EmailAcsOptions extends EmailOptions, AzureCredentialsOptions {
 @Config(EMAIL_ACS_CONFIG, { prefix: 'EMAIL_ACS', onDemand: true })
 export class EmailAcsConfig extends azureCredentials.fieldsOf(Object) implements EmailAcsOptions {
   /** `EMAIL_ACS_CONNECTION_STRING`: the connection string of the resource (its access key). */
-  @Field('leyyo.core.PlainText | undefined') @Secret() @Sealed() connectionString:
-    string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Secret()
+  @Sealed()
+  connectionString: string | undefined;
   /** `EMAIL_ACS_ENDPOINT`: the endpoint of the resource, with Entra ID. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() endpoint: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  endpoint: string | undefined;
   /** `EMAIL_ACS_API_VERSION`: the version of the Email API; `2025-09-01` when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() apiVersion: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  apiVersion: string | undefined;
   /** `EMAIL_ACS_FROM`: the sender of the messages that give none (a sender of a linked domain). */
-  @Field('leyyo.core.PlainText | undefined') from: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  from: string | undefined;
   /** `EMAIL_ACS_USER_ENGAGEMENT_TRACKING_DISABLED`: whether tracking is off for the messages. */
-  @Field('boolean | undefined') userEngagementTrackingDisabled: boolean | undefined;
+  @Field('boolean | undefined')
+  userEngagementTrackingDisabled: boolean | undefined;
   /** `EMAIL_ACS_CONNECT_TIMEOUT_MS`: how long the first Entra ID token may take at connect; 10 s when missing. */
-  @Field('leyyo.core.Integer | undefined') connectTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  connectTimeoutMs: number | undefined;
   /** `EMAIL_ACS_CALL_TIMEOUT_MS`: how long one send or ping may take; 1 minute when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') callTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  callTimeoutMs: number | undefined;
   /**
    * `EMAIL_ACS_EAGER`: the connection opens at start; off when missing (it opens on its first
    * send). `EMAIL_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
   /** `EMAIL_ACS_INSECURE_REASON`: the exception from the transport policy, with its reason. */
-  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
+  @Field(TransportInsecureConfig)
+  insecure!: TransportInsecureConfig;
 }

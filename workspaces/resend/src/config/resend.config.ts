@@ -25,18 +25,27 @@ export interface EmailResendOptions extends EmailOptions {
 @Config(EMAIL_RESEND_CONFIG, { prefix: 'EMAIL_RESEND', onDemand: true })
 export class EmailResendConfig implements EmailResendOptions {
   /** `EMAIL_RESEND_API_KEY`: the API key. */
-  @Field('leyyo.core.PlainText') @Secret() @Sealed() apiKey!: string;
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  @Sealed()
+  apiKey!: string;
   /** `EMAIL_RESEND_BASE_URL`: the address of the API; `https://api.resend.com` when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() baseUrl: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  baseUrl: string | undefined;
   /** `EMAIL_RESEND_FROM`: the sender of the messages that give none (a verified domain). */
-  @Field('leyyo.core.PlainText | undefined') from: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  from: string | undefined;
   /** `EMAIL_RESEND_CALL_TIMEOUT_MS`: how long one send may take; 1 minute when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') callTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  callTimeoutMs: number | undefined;
   /**
    * `EMAIL_RESEND_EAGER`: the connection opens at start; off when missing (it opens on its first
    * send). `EMAIL_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
   /** `EMAIL_RESEND_INSECURE_REASON`: the exception from the transport policy, with its reason. */
-  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
+  @Field(TransportInsecureConfig)
+  insecure!: TransportInsecureConfig;
 }

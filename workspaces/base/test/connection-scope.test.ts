@@ -24,7 +24,8 @@ afterEach(async () => {
 
 @Config('email.test.ScopedMemoryConfig', { prefix: 'EMAIL_SCOPED_MEMORY', onDemand: true })
 class ScopedMemoryConfig implements EmailOptions {
-  @Field('leyyo.core.Integer') callTimeoutMs!: number;
+  @Field('leyyo.core.Integer')
+  callTimeoutMs!: number;
 }
 
 /**

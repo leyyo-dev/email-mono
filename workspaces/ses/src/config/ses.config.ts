@@ -28,20 +28,28 @@ export interface EmailSesOptions extends EmailOptions, AwsCredentialsOptions {
 @Config(EMAIL_SES_CONFIG, { prefix: 'EMAIL_SES', onDemand: true })
 export class EmailSesConfig extends awsCredentials.fieldsOf(Object) implements EmailSesOptions {
   /** `EMAIL_SES_ENDPOINT`: the address of the API instead of the region's. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() endpoint: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  endpoint: string | undefined;
   /** `EMAIL_SES_CONFIGURATION_SET_NAME`: the configuration set of every message. */
-  @Field('leyyo.core.PlainText | undefined') configurationSetName: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  configurationSetName: string | undefined;
   /** `EMAIL_SES_FROM`: the sender of the messages that give none (a verified identity). */
-  @Field('leyyo.core.PlainText | undefined') from: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  from: string | undefined;
   /** `EMAIL_SES_CONNECT_TIMEOUT_MS`: how long connecting may take; 10 s when missing. */
-  @Field('leyyo.core.Integer | undefined') connectTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  connectTimeoutMs: number | undefined;
   /** `EMAIL_SES_CALL_TIMEOUT_MS`: how long one send may take; 1 minute when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') callTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  callTimeoutMs: number | undefined;
   /**
    * `EMAIL_SES_EAGER`: the connection opens at start; off when missing (it opens on its first
    * send). `EMAIL_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
   /** `EMAIL_SES_INSECURE_REASON`: the exception from the transport policy, with its reason. */
-  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
+  @Field(TransportInsecureConfig)
+  insecure!: TransportInsecureConfig;
 }

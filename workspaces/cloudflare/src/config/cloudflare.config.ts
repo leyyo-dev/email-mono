@@ -36,20 +36,31 @@ export interface EmailCloudflareOptions extends EmailOptions {
 @Config(EMAIL_CLOUDFLARE_CONFIG, { prefix: 'EMAIL_CLOUDFLARE', onDemand: true })
 export class EmailCloudflareConfig implements EmailCloudflareOptions {
   /** `EMAIL_CLOUDFLARE_API_TOKEN`: the API token. */
-  @Field('leyyo.core.PlainText') @Secret() @Sealed() apiToken!: string;
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  @Sealed()
+  apiToken!: string;
   /** `EMAIL_CLOUDFLARE_ACCOUNT_ID`: the id of the account. */
-  @Field('leyyo.core.PlainText') @Sealed() accountId!: string;
+  @Field('leyyo.core.PlainText')
+  @Sealed()
+  accountId!: string;
   /** `EMAIL_CLOUDFLARE_BASE_URL`: the address of the API; Cloudflare's when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() baseUrl: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  baseUrl: string | undefined;
   /** `EMAIL_CLOUDFLARE_FROM`: the sender of the messages that give none (an onboarded domain). */
-  @Field('leyyo.core.PlainText | undefined') from: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  from: string | undefined;
   /** `EMAIL_CLOUDFLARE_CALL_TIMEOUT_MS`: how long one send may take; 1 minute when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') callTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  callTimeoutMs: number | undefined;
   /**
    * `EMAIL_CLOUDFLARE_EAGER`: the connection opens at start; off when missing (it opens on its first
    * send). `EMAIL_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
   /** `EMAIL_CLOUDFLARE_INSECURE_REASON`: the exception from the transport policy, with its reason. */
-  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
+  @Field(TransportInsecureConfig)
+  insecure!: TransportInsecureConfig;
 }

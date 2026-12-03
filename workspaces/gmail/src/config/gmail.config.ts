@@ -32,18 +32,25 @@ export interface EmailGmailOptions extends EmailOptions, GcpCredentialsOptions {
 @Config(EMAIL_GMAIL_CONFIG, { prefix: 'EMAIL_GMAIL', onDemand: true })
 export class EmailGmailConfig extends gcpCredentials.fieldsOf(Object) implements EmailGmailOptions {
   /** `EMAIL_GMAIL_API_URL`: the address of the Gmail API; Google's when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() apiUrl: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  apiUrl: string | undefined;
   /** `EMAIL_GMAIL_FROM`: the mailbox that sends the messages that give no sender. */
-  @Field('leyyo.core.PlainText | undefined') from: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  from: string | undefined;
   /** `EMAIL_GMAIL_CONNECT_TIMEOUT_MS`: how long the first token may take at connect; 10 s when missing. */
-  @Field('leyyo.core.Integer | undefined') connectTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  connectTimeoutMs: number | undefined;
   /** `EMAIL_GMAIL_CALL_TIMEOUT_MS`: how long one send or ping may take; 1 minute when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') callTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  callTimeoutMs: number | undefined;
   /**
    * `EMAIL_GMAIL_EAGER`: the connection opens at start; off when missing (it opens on its first
    * send). `EMAIL_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
   /** `EMAIL_GMAIL_INSECURE_REASON`: the exception from the transport policy, with its reason. */
-  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
+  @Field(TransportInsecureConfig)
+  insecure!: TransportInsecureConfig;
 }

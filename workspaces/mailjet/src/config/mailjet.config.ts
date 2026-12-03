@@ -31,22 +31,36 @@ export interface EmailMailjetOptions extends EmailOptions {
 @Config(EMAIL_MAILJET_CONFIG, { prefix: 'EMAIL_MAILJET', onDemand: true })
 export class EmailMailjetConfig implements EmailMailjetOptions {
   /** `EMAIL_MAILJET_API_KEY`: the API key. */
-  @Field('leyyo.core.PlainText') @Secret() @Sealed() apiKey!: string;
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  @Sealed()
+  apiKey!: string;
   /** `EMAIL_MAILJET_SECRET_KEY`: the secret key. */
-  @Field('leyyo.core.PlainText') @Secret() @Sealed() secretKey!: string;
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  @Sealed()
+  secretKey!: string;
   /** `EMAIL_MAILJET_BASE_URL`: the address of the API; `https://api.mailjet.com` when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() baseUrl: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  baseUrl: string | undefined;
   /** `EMAIL_MAILJET_SANDBOX_MODE`: checks messages without delivering them; off when missing. */
-  @Field('boolean | undefined') @Sealed() sandboxMode: boolean | undefined;
+  @Field('boolean | undefined')
+  @Sealed()
+  sandboxMode: boolean | undefined;
   /** `EMAIL_MAILJET_FROM`: the sender of the messages that give none (a validated sender). */
-  @Field('leyyo.core.PlainText | undefined') from: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  from: string | undefined;
   /** `EMAIL_MAILJET_CALL_TIMEOUT_MS`: how long one send may take; 1 minute when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') callTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  callTimeoutMs: number | undefined;
   /**
    * `EMAIL_MAILJET_EAGER`: the connection opens at start; off when missing (it opens on its first
    * send). `EMAIL_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
   /** `EMAIL_MAILJET_INSECURE_REASON`: the exception from the transport policy, with its reason. */
-  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
+  @Field(TransportInsecureConfig)
+  insecure!: TransportInsecureConfig;
 }

@@ -42,20 +42,29 @@ export class EmailAzureConfig
   implements EmailAzureOptions
 {
   /** `EMAIL_AZURE_GRAPH_URL`: the address of Graph; `https://graph.microsoft.com/v1.0/` when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() graphUrl: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  graphUrl: string | undefined;
   /** `EMAIL_AZURE_FROM`: the mailbox that sends the messages that give no sender. */
-  @Field('leyyo.core.PlainText | undefined') from: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  from: string | undefined;
   /** `EMAIL_AZURE_SAVE_TO_SENT_ITEMS`: whether a copy goes to Sent Items; `false` when missing. */
-  @Field('boolean | undefined') @Sealed() saveToSentItems: boolean | undefined;
+  @Field('boolean | undefined')
+  @Sealed()
+  saveToSentItems: boolean | undefined;
   /** `EMAIL_AZURE_CONNECT_TIMEOUT_MS`: how long the first token may take at connect; 10 s when missing. */
-  @Field('leyyo.core.Integer | undefined') connectTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  connectTimeoutMs: number | undefined;
   /** `EMAIL_AZURE_CALL_TIMEOUT_MS`: how long one send or ping may take; 1 minute when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') callTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  callTimeoutMs: number | undefined;
   /**
    * `EMAIL_AZURE_EAGER`: the connection opens at start; off when missing (it opens on its first
    * send). `EMAIL_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
   /** `EMAIL_AZURE_INSECURE_REASON`: the exception from the transport policy, with its reason. */
-  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
+  @Field(TransportInsecureConfig)
+  insecure!: TransportInsecureConfig;
 }

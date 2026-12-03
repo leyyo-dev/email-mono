@@ -37,7 +37,8 @@ EmailSmtp.configure(EMAIL_SMTP_CONFIG); // `main`, EMAIL_SMTP_*, opens on its fi
 
 @Injectable()
 class RentalMailer {
-  @InjectEmail() accessor email!: EmailBase;
+  @InjectEmail()
+  accessor email!: EmailBase;
 
   async ready(rental: { id: string; email: string; name: string }): Promise<void> {
     await this.email.send({

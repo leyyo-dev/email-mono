@@ -43,26 +43,42 @@ export interface EmailTencentOptions extends EmailOptions {
 @Config(EMAIL_TENCENT_CONFIG, { prefix: 'EMAIL_TENCENT', onDemand: true })
 export class EmailTencentConfig implements EmailTencentOptions {
   /** `EMAIL_TENCENT_SECRET_ID`: the SecretId of the API key. */
-  @Field('leyyo.core.PlainText') @Secret() @Sealed() secretId!: string;
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  @Sealed()
+  secretId!: string;
   /** `EMAIL_TENCENT_SECRET_KEY`: the SecretKey of the API key. */
-  @Field('leyyo.core.PlainText') @Secret() @Sealed() secretKey!: string;
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  @Sealed()
+  secretKey!: string;
   /** `EMAIL_TENCENT_REGION`: the region of the sender domain. */
-  @Field('leyyo.core.PlainText') @Sealed() region!: string;
+  @Field('leyyo.core.PlainText')
+  @Sealed()
+  region!: string;
   /** `EMAIL_TENCENT_ENDPOINT`: the address of the API; the nearest access point when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() endpoint: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  endpoint: string | undefined;
   /** `EMAIL_TENCENT_FROM`: the sender of the messages that give none (a verified sender address). */
-  @Field('leyyo.core.PlainText | undefined') from: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  from: string | undefined;
   /** `EMAIL_TENCENT_TRIGGER_TYPE`: `1` for triggered messages, `0` for the others. */
-  @Field('leyyo.core.Integer | undefined') triggerType: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  triggerType: number | undefined;
   /** `EMAIL_TENCENT_UNSUBSCRIBE`: the language of the unsubscribe link, `0` for none. */
-  @Field('leyyo.core.PlainText | undefined') unsubscribe: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  unsubscribe: string | undefined;
   /** `EMAIL_TENCENT_CALL_TIMEOUT_MS`: how long one send may take; 1 minute when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') callTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  callTimeoutMs: number | undefined;
   /**
    * `EMAIL_TENCENT_EAGER`: the connection opens at start; off when missing (it opens on its first
    * send). `EMAIL_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
   /** `EMAIL_TENCENT_INSECURE_REASON`: the exception from the transport policy, with its reason. */
-  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
+  @Field(TransportInsecureConfig)
+  insecure!: TransportInsecureConfig;
 }

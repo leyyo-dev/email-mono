@@ -34,20 +34,31 @@ export interface EmailMailtrapOptions extends EmailOptions {
 @Config(EMAIL_MAILTRAP_CONFIG, { prefix: 'EMAIL_MAILTRAP', onDemand: true })
 export class EmailMailtrapConfig implements EmailMailtrapOptions {
   /** `EMAIL_MAILTRAP_API_TOKEN`: the API token. */
-  @Field('leyyo.core.PlainText') @Secret() @Sealed() apiToken!: string;
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  @Sealed()
+  apiToken!: string;
   /** `EMAIL_MAILTRAP_INBOX_ID`: the sandbox inbox; sending for real when missing. */
-  @Field('leyyo.core.Integer | undefined') @Sealed() inboxId: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  @Sealed()
+  inboxId: number | undefined;
   /** `EMAIL_MAILTRAP_BASE_URL`: the address of the API; Mailtrap's sending or sandbox API when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() baseUrl: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  baseUrl: string | undefined;
   /** `EMAIL_MAILTRAP_FROM`: the sender of the messages that give none (a verified sending domain). */
-  @Field('leyyo.core.PlainText | undefined') from: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  from: string | undefined;
   /** `EMAIL_MAILTRAP_CALL_TIMEOUT_MS`: how long one send may take; 1 minute when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') callTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  callTimeoutMs: number | undefined;
   /**
    * `EMAIL_MAILTRAP_EAGER`: the connection opens at start; off when missing (it opens on its first
    * send). `EMAIL_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
   /** `EMAIL_MAILTRAP_INSECURE_REASON`: the exception from the transport policy, with its reason. */
-  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
+  @Field(TransportInsecureConfig)
+  insecure!: TransportInsecureConfig;
 }

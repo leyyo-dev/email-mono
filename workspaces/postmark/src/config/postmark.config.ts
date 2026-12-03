@@ -24,22 +24,34 @@ export interface EmailPostmarkOptions extends EmailOptions {
 @Config(EMAIL_POSTMARK_CONFIG, { prefix: 'EMAIL_POSTMARK', onDemand: true })
 export class EmailPostmarkConfig implements EmailPostmarkOptions {
   /** `EMAIL_POSTMARK_SERVER_TOKEN`: the server token. */
-  @Field('leyyo.core.PlainText') @Secret() @Sealed() serverToken!: string;
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  @Sealed()
+  serverToken!: string;
   /** `EMAIL_POSTMARK_MESSAGE_STREAM`: the message stream; `outbound` when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() messageStream: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  messageStream: string | undefined;
   /** `EMAIL_POSTMARK_BASE_URL`: the address of the API; `https://api.postmarkapp.com` when missing. */
-  @Field('leyyo.core.PlainText | undefined') @Sealed() baseUrl: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Sealed()
+  baseUrl: string | undefined;
   /** `EMAIL_POSTMARK_FROM`: the sender of the messages that give none (a sender signature). */
-  @Field('leyyo.core.PlainText | undefined') from: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  from: string | undefined;
   /** `EMAIL_POSTMARK_CONNECT_TIMEOUT_MS`: how long the check of the token at connect may take; 10 s when missing. */
-  @Field('leyyo.core.Integer | undefined') connectTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  connectTimeoutMs: number | undefined;
   /** `EMAIL_POSTMARK_CALL_TIMEOUT_MS`: how long one send or ping may take; 1 minute when missing, `0` for no limit. */
-  @Field('leyyo.core.Integer | undefined') callTimeoutMs: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  callTimeoutMs: number | undefined;
   /**
    * `EMAIL_POSTMARK_EAGER`: the connection opens at start; off when missing (it opens on its first
    * send). `EMAIL_EAGER` wins over it.
    */
-  @Field('boolean | undefined') eager: boolean | undefined;
+  @Field('boolean | undefined')
+  eager: boolean | undefined;
   /** `EMAIL_POSTMARK_INSECURE_REASON`: the exception from the transport policy, with its reason. */
-  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
+  @Field(TransportInsecureConfig)
+  insecure!: TransportInsecureConfig;
 }
