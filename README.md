@@ -54,7 +54,7 @@ until then. The start still checks the config of every connection. `eager` (`.co
 `EMAIL_{DRIVER}_EAGER` or `EMAIL_EAGER` (for all, it wins) opens it at start instead, and the
 memory connection of the tests opens at start unless `eager: false`; the README of
 `@leyyo/email` has the details. An application that uses nodemailer itself imports it from
-`@leyyo/email-smtp/sdk`, never from the main entry.
+`@leyyo/email-smtp/sdk`, never from the main entry (email-t250).
 
 Templates: the message's `template: { id, data }` (a template stored at the provider) and the
 fields each driver sends it as; the drivers marked refused fail such a message with

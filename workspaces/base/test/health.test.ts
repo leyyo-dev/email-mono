@@ -1,7 +1,7 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { config, connections, ServiceUnavailableError, testResets } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   EmailAuthenticationError,
   EmailHost,
@@ -11,6 +11,7 @@ import {
   emails,
 } from '@leyyo/email';
 import { EmailMemory } from '@leyyo/email/testing';
+import { FakeEmail } from './fake.ts';
 
 afterEach(async () => {
   connections.$testReset();
@@ -46,6 +47,26 @@ describe('health checks', () => {
     assert.equal(check.critical, false);
     await check.check(new AbortController().signal);
     await host.close();
+  });
+
+  test('[email-t286] the check of a connection never opened answers UP and idle, without opening it', async () => {
+    config.load({ sources: [testTool.source()] });
+    const infra = testTool.infra();
+    const email = FakeEmail.create().configure({ from: 'noreply@velo.example' }).attach();
+    const host = new EmailHost();
+    await host.connect();
+    try {
+      const check = infra.checks.get('email-main');
+      assert.ok(check !== undefined);
+      testMatch.like(await check.check(new AbortController().signal), {
+        status: 'UP',
+        details: { connection: 'idle' },
+      });
+      assert.equal(email.opens, 0);
+      assert.equal(email.isConnected, false);
+    } finally {
+      await host.close();
+    }
   });
 
   test('[email-t84] a refused credential, a quota or an invalid message leaves the connection up', async () => {

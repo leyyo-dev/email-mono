@@ -130,7 +130,7 @@ the tracking and the limits is sealed.
   the **id of the send's operation** (`id`, else the last part of `Operation-Location`), not the
   Internet message id. **The driver never polls the operation**: the delivery is followed in Azure
   Monitor or Event Grid (by that id), and every poll would count against the resource's status
-  limit. Every recipient is `accepted`.
+  limit (email-t283). Every recipient is `accepted`.
 - **Templates**: refused (`field: 'template'`) before the call: `emails:send` of ACS has no stored
   templates.
 

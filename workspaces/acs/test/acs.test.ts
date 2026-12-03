@@ -205,6 +205,28 @@ describe('the request', () => {
       EmailProviderError,
     );
   });
+
+  test('[email-t283] a send is one request: the operation of Operation-Location is never polled', async () => {
+    const email = await connected();
+    const before = api.requests().length;
+    api.next.push({
+      status: 202,
+      headers: {
+        'operation-location': `${api.url()}/emails/operations/op-9?api-version=2025-09-01`,
+        'retry-after': '1',
+      },
+      body: { id: 'op-9', status: 'Running' },
+    });
+    const sent = await email.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hello' });
+    assert.equal(sent.messageId, 'op-9');
+    await testTool.settle(50);
+    const after = api.requests().slice(before);
+    testMatch.same(
+      after.map((r) => r.method),
+      ['POST'],
+    );
+    assert.equal(after.filter((r) => r.path.includes('/operations/')).length, 0);
+  });
 });
 
 describe('errors', () => {

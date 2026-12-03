@@ -69,7 +69,7 @@ EmailSmtp.named('alerts')
 | `eager`            | `EAGER`              | `false`             | open at start, not on the first send; `EMAIL_EAGER` wins                    |
 
 `host`, `port`, `secure`, `user`, `password` and `pool` are sealed: they never change while the
-application runs. `.native(...)` takes nodemailer's SMTP and pool options (`tls`, `dkim`, `name`,
+application runs (email-t287). `.native(...)` takes nodemailer's SMTP and pool options (`tls`, `dkim`, `name`,
 `maxConnections`, `rateLimit`, `maxRequeues`, `logger`); the options above win over it, and the
 start warns about a key it overrides (`host`, `port`, `secure`, `auth`, `pool`, `url`, `service`,
 the three timeouts).
@@ -111,7 +111,7 @@ server's certificate verified, in every environment, through the transport polic
   greeting, STARTTLS, login), so a wrong host or password fails the open (at start when the connection is eager, else on its first send). `ping` verifies again.
 - **Message**: the addresses go to nodemailer as `{ name, address }`, so it encodes a name that is
   not ASCII (RFC 2047); the envelope is `wire.recipients`, so `bcc` is in the envelope and never in
-  a header. Attachments keep their `cid` for inline images; the message's headers are written as
+  a header (email-t195). Attachments keep their `cid` for inline images; the message's headers are written as
   given.
 - **Tags**: SMTP has no tags. They are dropped unless `tagsHeader` names the header the relay
   reads (`X-PM-Tag` of Postmark, `X-Mailgun-Tag` of Mailgun); a generic `X-Tags` would only show

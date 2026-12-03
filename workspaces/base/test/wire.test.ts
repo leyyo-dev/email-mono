@@ -1,5 +1,6 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { logger } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { EmailInvalidError, emails, type EmailMessage } from '@leyyo/email';
 import { EmailMemory } from '@leyyo/email/testing';
@@ -146,6 +147,35 @@ describe('the message drivers get', () => {
     const last = email.sent.at(-1);
     assert.ok(last !== undefined);
     assert.equal(last.text, undefined);
+  });
+});
+
+describe('template data', () => {
+  test('[email-t284] the data of a template is never logged: sent, failed or refused, at every level', async () => {
+    const lines = logger.$testCapture();
+    logger.useRules({ levelOf: () => 'trace', piiKeys: () => [] }).rulesChanged();
+    try {
+      const email = await memory();
+      const data = { name: 'Ada', secret: 'data-only-7f3a' };
+      await email.send({ to: 'ada@mail.example', template: { id: 'welcome', data } });
+      email.failNext(new Error('smtp said no'));
+      await assert.rejects(
+        email.send({ to: 'ada@mail.example', template: { id: 'welcome', data } }),
+      );
+      await assert.rejects(
+        email.send({ to: 'ada@mail.example', text: 'Hi', template: { id: 'welcome', data } }),
+        EmailInvalidError,
+      );
+      await email.close();
+      await logger.flush();
+      assert.equal(email.sent.length, 1);
+      // The capture takes trace lines: a probe of the test is there, the data is not.
+      logger.named('leyyo.email.test').trace('probe');
+      assert.ok(lines.some((l) => l.message === 'probe'));
+      assert.ok(!JSON.stringify(lines).includes('data-only-7f3a'));
+    } finally {
+      logger.$testReset();
+    }
   });
 });
 

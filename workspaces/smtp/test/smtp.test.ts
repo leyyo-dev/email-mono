@@ -1,6 +1,6 @@
 import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { config, transportPolicy } from '@leyyo/core';
+import { config, registry, Sealed, transportPolicy } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   EmailAuthenticationError,
@@ -194,6 +194,15 @@ describe('package', () => {
     assert.equal(EMAIL_SMTP_CONFIG, 'leyyo.email.smtp.EmailSmtpConfig');
     assert.equal(typeof EmailSmtpConfig, 'function');
     assert.equal(typeof nodemailer.createTransport, 'function');
+  });
+
+  test('[email-t287] the server, the login and the pool are sealed', () => {
+    const sealed = registry
+      .decoratorsOf(EmailSmtpConfig, { def: registry.get(Sealed) })
+      .map((e) => e.member)
+      .sort();
+    assert.equal(sealed.length, 6);
+    testMatch.same(sealed, ['host', 'password', 'pool', 'port', 'secure', 'user']);
   });
 });
 

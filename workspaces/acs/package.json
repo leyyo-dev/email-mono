@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-acs",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "description": "The Azure Communication Services Email driver of the Leyyo e-mail senders: emails:send through HttpClient of @leyyo/http, with the access key (HMAC-SHA256, @leyyo/http-signers) or an Entra ID token, without the SDK",
   "keywords": [
     "leyyo",

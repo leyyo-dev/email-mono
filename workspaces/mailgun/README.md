@@ -75,7 +75,7 @@ answers 404 for it.
 - **Body**: a multipart form (`FormData`, which `HttpClient` sends as `multipart/form-data`):
   `from`, `to`, `cc` and `bcc` once per address as `"Name" <address>`, `subject`, `text`, `html`,
   `h:Reply-To`, `h:<Header>` per header, `o:tag` per tag, `attachment` per file and `inline` per
-  inline image.
+  inline image (email-t132).
 - **Inline images**: Mailgun refers to an inline file by its file name (`cid:<file name>`), so an
   attachment with a `contentId` is sent as `inline` under the content id as its file name; the
   `cid:logo` of the HTML keeps working.

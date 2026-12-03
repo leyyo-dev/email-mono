@@ -59,6 +59,36 @@ describe('scheduled mail', () => {
     assert.equal((await delayedJobs.find(scheduled.id))?.attempt, 1);
   });
 
+  test('[email-t285] at least once: a pod that dies right after the send sends it again once its claim ends', async () => {
+    // The pod dies after the send, before it writes that the job ran: its removal never happens.
+    const store = memoryDelayedStore();
+    let isDying = true;
+    const remove = store.remove.bind(store);
+    store.remove = (id, owner) => {
+      if (isDying) {
+        isDying = false;
+        return Promise.resolve();
+      }
+      return remove(id, owner);
+    };
+    delayedJobs.$testReset();
+    delayedJobs.use(store);
+    await emailSchedule.send(
+      'main',
+      { to: 'ada@velo.example', subject: 's', text: 't' },
+      {
+        delayMs: 0,
+      },
+    );
+    await delayedJobs.runDue(later(1000));
+    assert.equal(mail.sent.length, 1);
+    // While the dead pod's claim holds, nobody sends it; after it, another round sends it again.
+    assert.equal((await delayedJobs.runDue(later(2000))).ran, 0);
+    assert.equal(mail.sent.length, 1);
+    assert.equal((await delayedJobs.runDue(later(HOUR))).ran, 1);
+    assert.equal(mail.sent.length, 2);
+  });
+
   test('[email-t248] refuses an unknown connection', async () => {
     const error = await testTool.rejectionOf(
       emailSchedule.send('nope', { to: 'a@b.example', subject: 's', text: 't' }, { delayMs: 0 }),
