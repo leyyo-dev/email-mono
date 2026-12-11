@@ -13,7 +13,7 @@ const later = (ms: number): Date => new Date(Date.now() + ms);
 let mail: EmailMemory;
 
 beforeEach(async () => {
-  delayedJobs.use(memoryDelayedStore());
+  delayedJobs.attachMemory();
   mail = EmailMemory.create('main').configure({ from: 'noreply@velo.example' }).attach();
   await mail.connect();
 });
@@ -72,7 +72,7 @@ describe('scheduled mail', () => {
       return remove(id, owner);
     };
     delayedJobs.$testReset();
-    delayedJobs.use(store);
+    delayedJobs.attach('main', store);
     await emailSchedule.send(
       'main',
       { to: 'ada@velo.example', subject: 's', text: 't' },

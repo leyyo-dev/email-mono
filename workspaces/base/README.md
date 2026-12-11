@@ -265,8 +265,10 @@ at once with `EmailUnavailableError` until it is back. A send that fails with
 ## Health and metrics
 
 `EmailHost` gives every connection a non-critical health check, `email-<name>` (`ping()`), in
-`healthChecks` of `@leyyo/core`; while the connection was never opened the check does not run and
-answers `UP` with `{ connection: 'idle' }`, so readiness does not wait for a first send (email-t286). `emailMetrics` measures every send through `metricFactory`:
+`healthChecks` of `@leyyo/core`; while an optional connection was never opened the check does not
+run and answers `UP` with `{ connection: 'idle' }`, so readiness does not wait for a first send; a
+required one (the default) is opened by its check, so a server that is down reads `DOWN` before the
+first send (email-t286). `emailMetrics` measures every send through `metricFactory`:
 `email_sent_total{connection, outcome}` and `email_send_duration_seconds{connection, outcome}`;
 `outcome` is `ok`, `invalid`, `rejected`, `quota`, `timeout`, `unavailable`, `authentication` or
 `error`. Never an address, a subject or a tag.

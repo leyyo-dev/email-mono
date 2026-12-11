@@ -49,10 +49,14 @@ describe('health checks', () => {
     await host.close();
   });
 
-  test('[email-t286] the check of a connection never opened answers UP and idle, without opening it', async () => {
+  test('[email-t286] the check of an optional connection never opened answers UP and idle, without opening it; a required one is opened by its check', async () => {
     config.load({ sources: [testTool.source()] });
     const infra = testTool.infra();
-    const email = FakeEmail.create().configure({ from: 'noreply@velo.example' }).attach();
+    const email = FakeEmail.create()
+      .configure({ from: 'noreply@velo.example' })
+      .optional()
+      .attach();
+    const needed = FakeEmail.create('needed').configure({ from: 'noreply@velo.example' }).attach();
     const host = new EmailHost();
     await host.connect();
     try {
@@ -64,6 +68,15 @@ describe('health checks', () => {
       });
       assert.equal(email.opens, 0);
       assert.equal(email.isConnected, false);
+      // A required connection left idle is opened by its check, so a server that is down reads
+      // DOWN before the first send.
+      assert.equal(needed.opens, 0);
+      const neededCheck = infra.checks.get('email-needed');
+      assert.ok(neededCheck !== undefined);
+      // The check resolves (UP) with what the ping gives, nothing.
+      assert.equal(await neededCheck.check(new AbortController().signal), undefined);
+      assert.equal(needed.opens, 1);
+      assert.equal(needed.isConnected, true);
     } finally {
       await host.close();
     }

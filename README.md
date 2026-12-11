@@ -49,8 +49,9 @@ Workspaces (each versions on its own):
 | `workspaces/oracle`     | `@leyyo/email-oracle`     | `EmailOracle`: Oracle Cloud (OCI) Email Delivery `SubmitRawEmail` through the OCI SDK (OCI request signing), MIME by nodemailer                         | refused                                                         |
 
 A connection opens on its first send, not at start: its driver loads its library or SDK then
-(nodemailer, the AWS SDK, the OCI SDK), and its health check answers `UP` (`connection: 'idle'`)
-until then. The start still checks the config of every connection. `eager` (`.configure(...)`),
+(nodemailer, the AWS SDK, the OCI SDK), and the health check of an optional connection answers
+`UP` (`connection: 'idle'`) until then, while a required one (the default) is opened by its check,
+so a server that is down reads `DOWN` before the first send. The start still checks the config of every connection. `eager` (`.configure(...)`),
 `EMAIL_{DRIVER}_EAGER` or `EMAIL_EAGER` (for all, it wins) opens it at start instead, and the
 memory connection of the tests opens at start unless `eager: false`; the README of
 `@leyyo/email` has the details. An application that uses nodemailer itself imports it from

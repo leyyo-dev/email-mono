@@ -1,0 +1,17 @@
+{
+  "leyyo.email.EmailAuthenticationError": "2.0.0",
+  "leyyo.email.EmailConfig": "2.0.0",
+  "leyyo.email.EmailConfig.eager": "2.0.0",
+  "leyyo.email.EmailConnectionScope": "2.0.0",
+  "leyyo.email.EmailConnectionScope#process": "2.0.0",
+  "leyyo.email.EmailConnectionScope#request": "2.0.0",
+  "leyyo.email.EmailInvalidError": "2.0.0",
+  "leyyo.email.EmailProviderError": "2.0.0",
+  "leyyo.email.EmailQuotaError": "2.0.0",
+  "leyyo.email.EmailRejectedError": "2.0.0",
+  "leyyo.email.EmailSendJob": "2.0.0",
+  "leyyo.email.EmailSendJob.findSkipReason": "2.0.0",
+  "leyyo.email.EmailSendJob.run": "2.0.0",
+  "leyyo.email.EmailTimeoutError": "2.0.0",
+  "leyyo.email.EmailUnavailableError": "2.0.0"
+}
