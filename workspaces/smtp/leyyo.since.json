@@ -1,0 +1,15 @@
+{
+  "leyyo.email.smtp.EmailSmtpConfig": "2.0.0",
+  "leyyo.email.smtp.EmailSmtpConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.smtp.EmailSmtpConfig.connectTimeoutMs": "2.0.0",
+  "leyyo.email.smtp.EmailSmtpConfig.eager": "2.0.0",
+  "leyyo.email.smtp.EmailSmtpConfig.from": "2.0.0",
+  "leyyo.email.smtp.EmailSmtpConfig.host": "2.0.0",
+  "leyyo.email.smtp.EmailSmtpConfig.insecure": "2.0.0",
+  "leyyo.email.smtp.EmailSmtpConfig.password": "2.0.0",
+  "leyyo.email.smtp.EmailSmtpConfig.pool": "2.0.0",
+  "leyyo.email.smtp.EmailSmtpConfig.port": "2.0.0",
+  "leyyo.email.smtp.EmailSmtpConfig.secure": "2.0.0",
+  "leyyo.email.smtp.EmailSmtpConfig.tagsHeader": "2.0.0",
+  "leyyo.email.smtp.EmailSmtpConfig.user": "2.0.0"
+}

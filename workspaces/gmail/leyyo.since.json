@@ -1,0 +1,9 @@
+{
+  "leyyo.email.gmail.EmailGmailConfig": "2.0.0",
+  "leyyo.email.gmail.EmailGmailConfig.apiUrl": "2.0.0",
+  "leyyo.email.gmail.EmailGmailConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.gmail.EmailGmailConfig.connectTimeoutMs": "2.0.0",
+  "leyyo.email.gmail.EmailGmailConfig.eager": "2.0.0",
+  "leyyo.email.gmail.EmailGmailConfig.from": "2.0.0",
+  "leyyo.email.gmail.EmailGmailConfig.insecure": "2.0.0"
+}

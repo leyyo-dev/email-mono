@@ -1,0 +1,15 @@
+{
+  "leyyo.email.oracle.EmailOracleConfig": "2.0.0",
+  "leyyo.email.oracle.EmailOracleConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.oracle.EmailOracleConfig.compartmentId": "2.0.0",
+  "leyyo.email.oracle.EmailOracleConfig.eager": "2.0.0",
+  "leyyo.email.oracle.EmailOracleConfig.endpoint": "2.0.0",
+  "leyyo.email.oracle.EmailOracleConfig.fingerprint": "2.0.0",
+  "leyyo.email.oracle.EmailOracleConfig.from": "2.0.0",
+  "leyyo.email.oracle.EmailOracleConfig.insecure": "2.0.0",
+  "leyyo.email.oracle.EmailOracleConfig.passphrase": "2.0.0",
+  "leyyo.email.oracle.EmailOracleConfig.privateKey": "2.0.0",
+  "leyyo.email.oracle.EmailOracleConfig.region": "2.0.0",
+  "leyyo.email.oracle.EmailOracleConfig.tenancyId": "2.0.0",
+  "leyyo.email.oracle.EmailOracleConfig.userId": "2.0.0"
+}

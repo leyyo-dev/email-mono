@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-gmail",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "description": "The Google Workspace driver of the Leyyo e-mail senders: messages.send of the Gmail API with a service account and domain-wide delegation, through HttpClient of @leyyo/http, without the Google SDK",
   "keywords": [
     "leyyo",
@@ -9,6 +9,7 @@
     "google-workspace",
     "http",
     "experimental",
+    "node-only",
     "typescript",
     "x-be-component",
     "x-mr-child"
@@ -35,7 +36,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=24"
