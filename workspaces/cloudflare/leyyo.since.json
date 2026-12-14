@@ -1,0 +1,10 @@
+{
+  "leyyo.email.cloudflare.EmailCloudflareConfig": "2.0.0",
+  "leyyo.email.cloudflare.EmailCloudflareConfig.accountId": "2.0.0",
+  "leyyo.email.cloudflare.EmailCloudflareConfig.apiToken": "2.0.0",
+  "leyyo.email.cloudflare.EmailCloudflareConfig.baseUrl": "2.0.0",
+  "leyyo.email.cloudflare.EmailCloudflareConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.cloudflare.EmailCloudflareConfig.eager": "2.0.0",
+  "leyyo.email.cloudflare.EmailCloudflareConfig.from": "2.0.0",
+  "leyyo.email.cloudflare.EmailCloudflareConfig.insecure": "2.0.0"
+}

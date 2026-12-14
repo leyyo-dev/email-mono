@@ -1,0 +1,10 @@
+{
+  "leyyo.email.mailgun.EmailMailgunConfig": "2.0.0",
+  "leyyo.email.mailgun.EmailMailgunConfig.apiKey": "2.0.0",
+  "leyyo.email.mailgun.EmailMailgunConfig.baseUrl": "2.0.0",
+  "leyyo.email.mailgun.EmailMailgunConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.mailgun.EmailMailgunConfig.domain": "2.0.0",
+  "leyyo.email.mailgun.EmailMailgunConfig.eager": "2.0.0",
+  "leyyo.email.mailgun.EmailMailgunConfig.from": "2.0.0",
+  "leyyo.email.mailgun.EmailMailgunConfig.insecure": "2.0.0"
+}

@@ -1,0 +1,10 @@
+{
+  "leyyo.email.sendgrid.EmailSendgridConfig": "2.0.0",
+  "leyyo.email.sendgrid.EmailSendgridConfig.apiKey": "2.0.0",
+  "leyyo.email.sendgrid.EmailSendgridConfig.baseUrl": "2.0.0",
+  "leyyo.email.sendgrid.EmailSendgridConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.sendgrid.EmailSendgridConfig.connectTimeoutMs": "2.0.0",
+  "leyyo.email.sendgrid.EmailSendgridConfig.eager": "2.0.0",
+  "leyyo.email.sendgrid.EmailSendgridConfig.from": "2.0.0",
+  "leyyo.email.sendgrid.EmailSendgridConfig.insecure": "2.0.0"
+}

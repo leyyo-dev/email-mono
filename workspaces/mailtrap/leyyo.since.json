@@ -1,0 +1,10 @@
+{
+  "leyyo.email.mailtrap.EmailMailtrapConfig": "2.0.0",
+  "leyyo.email.mailtrap.EmailMailtrapConfig.apiToken": "2.0.0",
+  "leyyo.email.mailtrap.EmailMailtrapConfig.baseUrl": "2.0.0",
+  "leyyo.email.mailtrap.EmailMailtrapConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.mailtrap.EmailMailtrapConfig.eager": "2.0.0",
+  "leyyo.email.mailtrap.EmailMailtrapConfig.from": "2.0.0",
+  "leyyo.email.mailtrap.EmailMailtrapConfig.inboxId": "2.0.0",
+  "leyyo.email.mailtrap.EmailMailtrapConfig.insecure": "2.0.0"
+}

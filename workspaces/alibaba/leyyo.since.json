@@ -1,0 +1,14 @@
+{
+  "leyyo.email.alibaba.EmailAlibabaConfig": "2.0.0",
+  "leyyo.email.alibaba.EmailAlibabaConfig.accessKeyId": "2.0.0",
+  "leyyo.email.alibaba.EmailAlibabaConfig.accessKeySecret": "2.0.0",
+  "leyyo.email.alibaba.EmailAlibabaConfig.baseUrl": "2.0.0",
+  "leyyo.email.alibaba.EmailAlibabaConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.alibaba.EmailAlibabaConfig.clickTrace": "2.0.0",
+  "leyyo.email.alibaba.EmailAlibabaConfig.eager": "2.0.0",
+  "leyyo.email.alibaba.EmailAlibabaConfig.from": "2.0.0",
+  "leyyo.email.alibaba.EmailAlibabaConfig.insecure": "2.0.0",
+  "leyyo.email.alibaba.EmailAlibabaConfig.ipPoolId": "2.0.0",
+  "leyyo.email.alibaba.EmailAlibabaConfig.unsubscribeFilterLevel": "2.0.0",
+  "leyyo.email.alibaba.EmailAlibabaConfig.unsubscribeLinkType": "2.0.0"
+}

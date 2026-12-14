@@ -1,0 +1,11 @@
+{
+  "leyyo.email.mailjet.EmailMailjetConfig": "2.0.0",
+  "leyyo.email.mailjet.EmailMailjetConfig.apiKey": "2.0.0",
+  "leyyo.email.mailjet.EmailMailjetConfig.baseUrl": "2.0.0",
+  "leyyo.email.mailjet.EmailMailjetConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.mailjet.EmailMailjetConfig.eager": "2.0.0",
+  "leyyo.email.mailjet.EmailMailjetConfig.from": "2.0.0",
+  "leyyo.email.mailjet.EmailMailjetConfig.insecure": "2.0.0",
+  "leyyo.email.mailjet.EmailMailjetConfig.sandboxMode": "2.0.0",
+  "leyyo.email.mailjet.EmailMailjetConfig.secretKey": "2.0.0"
+}

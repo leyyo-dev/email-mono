@@ -1,0 +1,9 @@
+{
+  "leyyo.email.sparkpost.EmailSparkpostConfig": "2.0.0",
+  "leyyo.email.sparkpost.EmailSparkpostConfig.apiKey": "2.0.0",
+  "leyyo.email.sparkpost.EmailSparkpostConfig.baseUrl": "2.0.0",
+  "leyyo.email.sparkpost.EmailSparkpostConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.sparkpost.EmailSparkpostConfig.eager": "2.0.0",
+  "leyyo.email.sparkpost.EmailSparkpostConfig.from": "2.0.0",
+  "leyyo.email.sparkpost.EmailSparkpostConfig.insecure": "2.0.0"
+}

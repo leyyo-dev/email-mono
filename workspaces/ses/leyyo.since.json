@@ -1,0 +1,10 @@
+{
+  "leyyo.email.ses.EmailSesConfig": "2.0.0",
+  "leyyo.email.ses.EmailSesConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.ses.EmailSesConfig.configurationSetName": "2.0.0",
+  "leyyo.email.ses.EmailSesConfig.connectTimeoutMs": "2.0.0",
+  "leyyo.email.ses.EmailSesConfig.eager": "2.0.0",
+  "leyyo.email.ses.EmailSesConfig.endpoint": "2.0.0",
+  "leyyo.email.ses.EmailSesConfig.from": "2.0.0",
+  "leyyo.email.ses.EmailSesConfig.insecure": "2.0.0"
+}

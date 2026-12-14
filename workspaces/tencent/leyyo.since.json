@@ -1,0 +1,13 @@
+{
+  "leyyo.email.tencent.EmailTencentConfig": "2.0.0",
+  "leyyo.email.tencent.EmailTencentConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.tencent.EmailTencentConfig.eager": "2.0.0",
+  "leyyo.email.tencent.EmailTencentConfig.endpoint": "2.0.0",
+  "leyyo.email.tencent.EmailTencentConfig.from": "2.0.0",
+  "leyyo.email.tencent.EmailTencentConfig.insecure": "2.0.0",
+  "leyyo.email.tencent.EmailTencentConfig.region": "2.0.0",
+  "leyyo.email.tencent.EmailTencentConfig.secretId": "2.0.0",
+  "leyyo.email.tencent.EmailTencentConfig.secretKey": "2.0.0",
+  "leyyo.email.tencent.EmailTencentConfig.triggerType": "2.0.0",
+  "leyyo.email.tencent.EmailTencentConfig.unsubscribe": "2.0.0"
+}

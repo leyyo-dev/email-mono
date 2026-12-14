@@ -1,0 +1,10 @@
+{
+  "leyyo.email.azure.EmailAzureConfig": "2.0.0",
+  "leyyo.email.azure.EmailAzureConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.azure.EmailAzureConfig.connectTimeoutMs": "2.0.0",
+  "leyyo.email.azure.EmailAzureConfig.eager": "2.0.0",
+  "leyyo.email.azure.EmailAzureConfig.from": "2.0.0",
+  "leyyo.email.azure.EmailAzureConfig.graphUrl": "2.0.0",
+  "leyyo.email.azure.EmailAzureConfig.insecure": "2.0.0",
+  "leyyo.email.azure.EmailAzureConfig.saveToSentItems": "2.0.0"
+}

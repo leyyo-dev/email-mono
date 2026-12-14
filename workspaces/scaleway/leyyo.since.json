@@ -1,0 +1,11 @@
+{
+  "leyyo.email.scaleway.EmailScalewayConfig": "2.0.0",
+  "leyyo.email.scaleway.EmailScalewayConfig.baseUrl": "2.0.0",
+  "leyyo.email.scaleway.EmailScalewayConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.scaleway.EmailScalewayConfig.eager": "2.0.0",
+  "leyyo.email.scaleway.EmailScalewayConfig.from": "2.0.0",
+  "leyyo.email.scaleway.EmailScalewayConfig.insecure": "2.0.0",
+  "leyyo.email.scaleway.EmailScalewayConfig.projectId": "2.0.0",
+  "leyyo.email.scaleway.EmailScalewayConfig.region": "2.0.0",
+  "leyyo.email.scaleway.EmailScalewayConfig.secretKey": "2.0.0"
+}

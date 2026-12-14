@@ -1,0 +1,12 @@
+{
+  "leyyo.email.acs.EmailAcsConfig": "2.0.0",
+  "leyyo.email.acs.EmailAcsConfig.apiVersion": "2.0.0",
+  "leyyo.email.acs.EmailAcsConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.acs.EmailAcsConfig.connectTimeoutMs": "2.0.0",
+  "leyyo.email.acs.EmailAcsConfig.connectionString": "2.0.0",
+  "leyyo.email.acs.EmailAcsConfig.eager": "2.0.0",
+  "leyyo.email.acs.EmailAcsConfig.endpoint": "2.0.0",
+  "leyyo.email.acs.EmailAcsConfig.from": "2.0.0",
+  "leyyo.email.acs.EmailAcsConfig.insecure": "2.0.0",
+  "leyyo.email.acs.EmailAcsConfig.userEngagementTrackingDisabled": "2.0.0"
+}

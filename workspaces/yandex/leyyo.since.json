@@ -1,0 +1,13 @@
+{
+  "leyyo.email.yandex.EmailYandexConfig": "2.0.0",
+  "leyyo.email.yandex.EmailYandexConfig.accessKeyId": "2.0.0",
+  "leyyo.email.yandex.EmailYandexConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.yandex.EmailYandexConfig.configurationSetName": "2.0.0",
+  "leyyo.email.yandex.EmailYandexConfig.connectTimeoutMs": "2.0.0",
+  "leyyo.email.yandex.EmailYandexConfig.eager": "2.0.0",
+  "leyyo.email.yandex.EmailYandexConfig.endpoint": "2.0.0",
+  "leyyo.email.yandex.EmailYandexConfig.from": "2.0.0",
+  "leyyo.email.yandex.EmailYandexConfig.insecure": "2.0.0",
+  "leyyo.email.yandex.EmailYandexConfig.region": "2.0.0",
+  "leyyo.email.yandex.EmailYandexConfig.secretAccessKey": "2.0.0"
+}

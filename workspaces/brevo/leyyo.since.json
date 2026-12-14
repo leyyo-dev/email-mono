@@ -1,0 +1,10 @@
+{
+  "leyyo.email.brevo.EmailBrevoConfig": "2.0.0",
+  "leyyo.email.brevo.EmailBrevoConfig.apiKey": "2.0.0",
+  "leyyo.email.brevo.EmailBrevoConfig.baseUrl": "2.0.0",
+  "leyyo.email.brevo.EmailBrevoConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.brevo.EmailBrevoConfig.connectTimeoutMs": "2.0.0",
+  "leyyo.email.brevo.EmailBrevoConfig.eager": "2.0.0",
+  "leyyo.email.brevo.EmailBrevoConfig.from": "2.0.0",
+  "leyyo.email.brevo.EmailBrevoConfig.insecure": "2.0.0"
+}

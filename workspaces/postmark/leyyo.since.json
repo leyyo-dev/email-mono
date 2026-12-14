@@ -1,0 +1,11 @@
+{
+  "leyyo.email.postmark.EmailPostmarkConfig": "2.0.0",
+  "leyyo.email.postmark.EmailPostmarkConfig.baseUrl": "2.0.0",
+  "leyyo.email.postmark.EmailPostmarkConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.postmark.EmailPostmarkConfig.connectTimeoutMs": "2.0.0",
+  "leyyo.email.postmark.EmailPostmarkConfig.eager": "2.0.0",
+  "leyyo.email.postmark.EmailPostmarkConfig.from": "2.0.0",
+  "leyyo.email.postmark.EmailPostmarkConfig.insecure": "2.0.0",
+  "leyyo.email.postmark.EmailPostmarkConfig.messageStream": "2.0.0",
+  "leyyo.email.postmark.EmailPostmarkConfig.serverToken": "2.0.0"
+}

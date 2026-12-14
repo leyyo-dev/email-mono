@@ -1,0 +1,9 @@
+{
+  "leyyo.email.resend.EmailResendConfig": "2.0.0",
+  "leyyo.email.resend.EmailResendConfig.apiKey": "2.0.0",
+  "leyyo.email.resend.EmailResendConfig.baseUrl": "2.0.0",
+  "leyyo.email.resend.EmailResendConfig.callTimeoutMs": "2.0.0",
+  "leyyo.email.resend.EmailResendConfig.eager": "2.0.0",
+  "leyyo.email.resend.EmailResendConfig.from": "2.0.0",
+  "leyyo.email.resend.EmailResendConfig.insecure": "2.0.0"
+}
