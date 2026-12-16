@@ -85,6 +85,15 @@ export interface EmailMessage {
   readonly headers?: Readonly<Record<string, string>>;
   /** Tags the provider keeps with the message, for its reports; drivers without tags drop them. */
   readonly tags?: readonly string[];
+  /**
+   * The `Message-ID` of the message, `<id@domain>` (RFC 5322 section 3.6.4), instead of one the
+   * library or the provider makes. Give the same one on every try of a message (derived from the
+   * id of the job that sends it), so a receiver that took an earlier try sees the same message
+   * and drops the copy. Only drivers that write the message themselves take it (`smtp`, `gmail`,
+   * `oracle`); the others refuse it with `EmailInvalidError` (`field: 'message-id'`), before
+   * anything is sent.
+   */
+  readonly messageId?: string;
 }
 
 /** What the provider answered for a sent message. */
@@ -151,6 +160,8 @@ interface WireEmailHead {
   readonly headers: Readonly<Record<string, string>>;
   /** The tags. */
   readonly tags: readonly string[];
+  /** The `Message-ID` the message gives, with its angle brackets; the library's own when missing. */
+  readonly messageId?: string;
 }
 
 /** A message with its own content: a subject and a text or an HTML body. */

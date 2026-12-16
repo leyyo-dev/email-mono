@@ -162,6 +162,9 @@ export class EmailSmtp extends EmailBase<EmailSmtpTransport, EmailSmtpOptions> {
     return { messageId: info.messageId, accepted: [...info.accepted] };
   }
 
+  /** It writes the message itself, so it sends the message's own `Message-ID`. */
+  protected override readonly canSetMessageId: boolean = true;
+
   protected errorClassOf(e: unknown): EmailErrorClass | undefined {
     if (typeof e !== 'object' || e === null) {
       return undefined;
@@ -292,6 +295,7 @@ export class EmailSmtp extends EmailBase<EmailSmtpTransport, EmailSmtpOptions> {
       ...(wire.replyTo === undefined ? {} : { replyTo: this._addressOf(wire.replyTo) }),
       envelope: { from: wire.from.address, to: [...wire.recipients] },
       subject: wire.subject,
+      ...(wire.messageId === undefined ? {} : { messageId: wire.messageId }),
       ...(wire.text === undefined ? {} : { text: wire.text }),
       ...(wire.html === undefined ? {} : { html: wire.html }),
       attachments: wire.attachments.map((a) => ({

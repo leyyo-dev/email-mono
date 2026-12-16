@@ -173,6 +173,9 @@ export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
     };
   }
 
+  /** It writes the message itself, so it sends the message's own `Message-ID`. */
+  protected override readonly canSetMessageId: boolean = true;
+
   protected errorClassOf(e: unknown): EmailErrorClass | undefined {
     if (typeof e !== 'object' || e === null) {
       return undefined;
@@ -241,6 +244,7 @@ export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
       ...(wire.cc.length === 0 ? {} : { cc: wire.cc.map(mailbox) }),
       ...(wire.replyTo === undefined ? {} : { replyTo: mailbox(wire.replyTo) }),
       subject: wire.subject,
+      ...(wire.messageId === undefined ? {} : { messageId: wire.messageId }),
       ...(wire.text === undefined ? {} : { text: wire.text }),
       ...(wire.html === undefined ? {} : { html: wire.html }),
       attachments: wire.attachments.map((a) => ({

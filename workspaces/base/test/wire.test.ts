@@ -257,4 +257,28 @@ describe('invalid messages', () => {
     }
     testMatch.same(email.sent, []);
   });
+
+  test('[email-t290] a message keeps its own Message-ID; a malformed one, or one a driver cannot set, is refused before the call', async () => {
+    const email = await memory();
+    const messageId = '<rental-R-1001.try@velo.example>';
+    const sent = await email.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hi', messageId });
+    assert.equal(sent.messageId, messageId);
+    assert.equal(email.last?.messageId, messageId);
+    for (const wrong of ['rental@velo.example', '<a b@velo.example>', '<a@b>\r\nBcc: x@y', '<a>']) {
+      const e = await testTool.rejectionOf(
+        email.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hi', messageId: wrong }),
+      );
+      assert.ok(e instanceof EmailInvalidError, wrong);
+      testMatch.like(e.params, { field: 'message-id' });
+    }
+    const own = await memory('own-id');
+    // As a driver whose provider makes its own Message-ID.
+    Object.defineProperty(own, 'canSetMessageId', { get: () => false });
+    const e = await testTool.rejectionOf(
+      own.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hi', messageId }),
+    );
+    assert.ok(e instanceof EmailInvalidError);
+    testMatch.like(e.params, { connection: 'own-id', field: 'message-id', op: 'send' });
+    testMatch.same(own.sent, []);
+  });
 });

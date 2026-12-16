@@ -343,6 +343,13 @@ export abstract class EmailBase<
     return PROCESS_SCOPE;
   }
 
+  /**
+   * Whether the driver sends the `Message-ID` of a message (`EmailMessage.messageId`); a message
+   * with one is refused before the call when it does not. Drivers that write the message
+   * themselves (`smtp`, `gmail`, `oracle`) say yes.
+   */
+  protected readonly canSetMessageId: boolean = false;
+
   /** Whether the connection is open. */
   get isConnected(): boolean {
     return this._native !== undefined;
@@ -360,6 +367,14 @@ export abstract class EmailBase<
   send(message: EmailMessage): Promise<EmailSent> {
     return this._measure(async (connection) => {
       const wire = wireBuilder.build(message, this._sender(), this.name);
+      if (wire.messageId !== undefined && !this.canSetMessageId) {
+        throw new EmailInvalidError({
+          connection: this.name,
+          driver: this.tech,
+          op: 'send',
+          field: 'message-id',
+        });
+      }
       // Checked first: a wrong message never opens the connection.
       await this._ensureOpen(connection);
       const native = this.getOpenNative('send');

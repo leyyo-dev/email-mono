@@ -25,6 +25,9 @@ const HEADER_NAME = /^[!-9;-~]+$/;
 /** A media type: `type/subtype`, parameters after a `;`. */
 const MEDIA_TYPE = /^[\w.+-]+\/[\w.+-]+(\s*;.*)?$/;
 
+/** A `Message-ID`: `<left@right>`, no space, no line break, no second `<`, `>` or `@`. */
+const MESSAGE_ID = /^<[^<>@\s]+@[^<>@\s]+>$/;
+
 /** A line break, which would start a new header. */
 const LINE_BREAK = /[\r\n]/;
 
@@ -56,7 +59,8 @@ type WireField =
   | 'attachments'
   | 'headers'
   | 'tags'
-  | 'template';
+  | 'template'
+  | 'message-id';
 
 const encoder = new TextEncoder();
 
@@ -111,6 +115,9 @@ class WireBuilder {
       attachments: (message.attachments ?? []).map((a) => this._attachment(a, fail)),
       headers: this._headers(message.headers ?? {}, fail),
       tags: this._tags(message.tags ?? [], fail),
+      ...(message.messageId === undefined
+        ? {}
+        : { messageId: this._messageId(message.messageId, fail) }),
     };
     if (message.template !== undefined) {
       const template = this._template(message.template, fail);
@@ -237,6 +244,11 @@ class WireBuilder {
       ...(contentType === undefined ? {} : { contentType }),
       ...(contentId === undefined ? {} : { contentId }),
     };
+  }
+
+  /** The `Message-ID` of the message, checked; at most a line of RFC 5322 (998 characters). */
+  private _messageId(given: string, fail: (field: WireField) => never): string {
+    return MESSAGE_ID.test(given) && given.length <= 998 ? given : fail('message-id');
   }
 
   /** The headers, each a name of its own and a value of one line. */

@@ -96,6 +96,16 @@ describe('the message on the wire', () => {
     testMatch.same([...(logo?.content ?? [])], [137, 80, 78, 71]);
   });
 
+  test('[email-t291] the Message-ID of the message is the one that arrives', async () => {
+    const server = await serverOf();
+    const email = EmailSmtp.configure({ host: '127.0.0.1', port: server.port }).attach();
+    await email.connect();
+    const messageId = '<rental-R-1001@velo.example>';
+    const sent = await email.send({ ...MESSAGE, messageId });
+    assert.equal(sent.messageId, messageId);
+    assert.equal(server.mails[0]?.parsed.messageId, messageId);
+  });
+
   test('[email-t196] tagsHeader carries the tags; a wrong one stops the connect', async () => {
     const server = await serverOf();
     const email = EmailSmtp.named('tags')

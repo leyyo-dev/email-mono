@@ -81,6 +81,12 @@ instance or resource principal; it takes the API signing key from its options.
    approved senders of that compartment, and add an API signing key to it: its fingerprint and
    private key are the options.
 
+## Message-ID
+
+The message's own `messageId` (`EmailMessage.messageId` of `@leyyo/email`) is written as its
+`Message-ID` header, so every try of a message carries the same one; without it the library
+makes one.
+
 ## How it sends
 
 - **Request**: `POST /20220926/actions/submitRawEmail` with the MIME (`message/rfc822`), the sender

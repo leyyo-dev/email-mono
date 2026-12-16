@@ -129,10 +129,12 @@ export class EmailMemory extends EmailBase<EmailMemoryMessage[]> {
       return Promise.reject(next);
     }
     this._count++;
-    const messageId = `memory-${String(this._count)}`;
+    const messageId = wire.messageId ?? `memory-${String(this._count)}`;
     native.push({ ...wire, messageId });
     return Promise.resolve({ messageId, accepted: wire.recipients });
   }
+
+  protected override readonly canSetMessageId: boolean = true;
 
   protected errorClassOf(): EmailErrorClass | undefined {
     return undefined;

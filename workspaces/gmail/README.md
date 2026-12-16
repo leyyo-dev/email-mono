@@ -90,6 +90,12 @@ The client sends no correlation id and no baggage.
    user may send as). Delegation lets the account act as any mailbox of the domain; keep the key as
    a secret and the scope at `gmail.send`.
 
+## Message-ID
+
+The message's own `messageId` (`EmailMessage.messageId` of `@leyyo/email`) is written as its
+`Message-ID` header, so every try of a message carries the same one; without it the library
+makes one.
+
 ## How it sends
 
 - **Token**: `gcpCredentials.authOf({ ...options, subject: mailbox, scopes: [gmail.send] })` of

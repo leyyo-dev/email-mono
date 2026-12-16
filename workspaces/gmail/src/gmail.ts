@@ -197,6 +197,9 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
     return { messageId: id, accepted: wire.recipients };
   }
 
+  /** It writes the message itself, so it sends the message's own `Message-ID`. */
+  protected override readonly canSetMessageId: boolean = true;
+
   protected errorClassOf(e: unknown): EmailErrorClass | undefined {
     // The signal of the send ran out, or the client's own limit.
     if (e instanceof HttpClientTimeoutError || e instanceof HttpClientCanceledError) {
@@ -396,6 +399,7 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
       ...(wire.bcc.length === 0 ? {} : { bcc: wire.bcc.map(mailbox) }),
       ...(wire.replyTo === undefined ? {} : { replyTo: mailbox(wire.replyTo) }),
       subject: wire.subject,
+      ...(wire.messageId === undefined ? {} : { messageId: wire.messageId }),
       ...(wire.text === undefined ? {} : { text: wire.text }),
       ...(wire.html === undefined ? {} : { html: wire.html }),
       attachments: wire.attachments.map((a) => ({

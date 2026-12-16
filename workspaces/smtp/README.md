@@ -86,6 +86,12 @@ so an import of `nodemailer` from `@leyyo/email-smtp` must change to:
 import { nodemailer } from '@leyyo/email-smtp/sdk';
 ```
 
+## Message-ID
+
+The message's own `messageId` (`EmailMessage.messageId` of `@leyyo/email`) is written as its
+`Message-ID` header, so every try of a message carries the same one; without it the library
+makes one.
+
 ## TLS: the transport policy
 
 **Behaviour change (2026-12-02, common-1660):** off loopback the connection needs TLS with the

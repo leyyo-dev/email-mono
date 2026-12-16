@@ -63,7 +63,7 @@ class RentalMailer {
 ## Messages
 
 `EmailMessage` has `from`, `to`, `cc`, `bcc`, `replyTo`, `subject`, `text`, `html`, `template`,
-`attachments`, `headers` and `tags`. A recipient is a string (`ada@mail.example`,
+`attachments`, `headers`, `tags` and `messageId`. A recipient is a string (`ada@mail.example`,
 `Ada Lovelace <ada@mail.example>`, `"Lovelace, Ada" <ada@mail.example>`) or an
 `EmailAddress` (`{ address, name }`); `to`, `cc` and `bcc` take one or a list. An attachment's
 `content` is bytes (`Uint8Array`) or text, sent as UTF-8; `contentId` names an inline image
@@ -85,6 +85,23 @@ is optional (the template's own when missing); an empty id or `data` that is no 
 `subject` next to it, and one whose provider numbers its templates refuses an id that is not a
 number; each before the call (the README of each driver says which). `data` may hold personal
 data: the package never logs it (email-t284).
+
+**One `Message-ID` over the tries of a message.** A queue that sends a mail again after a failure
+makes a new message on every try, and a receiver that took an earlier try (the answer was lost,
+the call timed out after the server had it) gets it twice. Give the message its own
+`messageId`, `<id@domain>`, derived from the id of the job that sends it, so every try carries
+the same one and the receiver drops the copy:
+
+```ts
+await email.send({ ...message, messageId: `<${job.id}@mail.velo.example>` });
+```
+
+A malformed one (no brackets, a space, a line break, more than one `@`) is refused with
+`field: 'message-id'`. Only drivers that write the message themselves set it: `smtp`, `gmail`,
+`oracle` (and the memory connection of `@leyyo/email/testing`). The others send through APIs
+that make their own `Message-ID`, and refuse a message with one (`field: 'message-id'`) before the
+call, rather than sending it without (email-t290, email-t291). A driver says yes with
+`protected override readonly canSetMessageId = true`.
 
 ```ts
 await email.send({

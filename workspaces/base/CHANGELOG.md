@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.28 (2026-12-16)
+
+A message's own Message-ID, kept over its tries (email-289)
+
 ## 0.1.27 (2026-12-16)
 
 Errors of a connection carry the driver and the provider's code as reason (email-22, dsr.10.4)
