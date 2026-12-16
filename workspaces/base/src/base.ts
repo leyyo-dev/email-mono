@@ -315,6 +315,7 @@ export abstract class EmailBase<
         'The native client exists once the connection is open',
         {
           connection: this.name,
+          driver: this.tech,
           hint: 'The client of the library is made when the connection opens: on its first send, at bootstrap for an eager one, or by connect().',
           fix: 'Await connection.connect() before reading native, read it after a send, or open the connection at start with .configure({ eager: true }) (EMAIL_EAGER=true).',
         },
@@ -450,9 +451,18 @@ export abstract class EmailBase<
     }
     const cls = this.errorClassOf(e);
     if (cls !== undefined) {
-      return cls.from(e, { connection: this.name, op });
+      // The class takes none of the library error's params (its URL, its status): only these.
+      const reason = this.errorReasonOf(e);
+      return cls.from(e, {
+        connection: this.name,
+        driver: this.tech,
+        op,
+        ...(reason === undefined ? {} : { reason }),
+      });
     }
-    return e instanceof BaseError ? e : EmailProviderError.from(e, { connection: this.name, op });
+    return e instanceof BaseError
+      ? e
+      : EmailProviderError.from(e, { connection: this.name, driver: this.tech, op });
   }
 
   /**
@@ -574,7 +584,12 @@ export abstract class EmailBase<
    */
   protected refuseTemplate(wire: WireEmail): asserts wire is WireContentEmail {
     if (wire.template !== undefined) {
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'template' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'template',
+      });
     }
   }
 
@@ -586,7 +601,12 @@ export abstract class EmailBase<
   protected numericTemplateId(template: WireTemplate): number {
     const id = /^\d+$/.test(template.id) ? Number(template.id) : Number.NaN;
     if (!Number.isSafeInteger(id) || id <= 0) {
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'template' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'template',
+      });
     }
     return id;
   }
@@ -602,7 +622,7 @@ export abstract class EmailBase<
    */
   protected getOpenNative(op: string): N {
     if (this._native === undefined) {
-      throw new EmailUnavailableError({ connection: this.name, op });
+      throw new EmailUnavailableError({ connection: this.name, driver: this.tech, op });
     }
     return this._native;
   }
@@ -631,6 +651,16 @@ export abstract class EmailBase<
   protected abstract deliver(native: N, wire: WireEmail, signal: AbortSignal): Promise<EmailSent>;
   /** The error class of a library error; `undefined` for `EmailProviderError`. */
   protected abstract errorClassOf(e: unknown): EmailErrorClass | undefined;
+
+  /**
+   * The provider's code of a library error (`MessageRejected`, `406`, `550`), the `reason` of the
+   * mapped class, which a caller sees; never a message, an address or a text of the mail. None by
+   * default.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the default reads nothing; drivers override it
+  protected errorReasonOf(_e: unknown): string | undefined {
+    return undefined;
+  }
 
   /** Opens the client and reports it; the work of one `connect`, however many wait for it. */
   private async _emailConnect(): Promise<void> {
@@ -682,7 +712,7 @@ export abstract class EmailBase<
       `${driver} (${this.name}) does not run with the connection scope ${scope}`,
       {
         connection: this.name,
-        driver,
+        driver: this.tech,
         scope,
         scopes: [...this.connectionScopes],
         hint: 'A client per request is for runtimes that forbid reusing a socket across requests (Cloudflare Workers); the drivers of Node.js open one client for the process.',
@@ -722,7 +752,7 @@ export abstract class EmailBase<
       `${driver} (${this.name}) opens a client per request and cannot open at start (${given})`,
       {
         connection: this.name,
-        driver,
+        driver: this.tech,
         given,
         hint: 'With connectionScope request the client opens for each request and closes after it; at start there is no request, so the connection cannot be eager.',
         fix: `Leave eager out of the options of the "${this.name}" connection (or set it false) and unset EMAIL_EAGER and EMAIL_<DRIVER>_EAGER, or use connectionScope process.`,
@@ -760,6 +790,7 @@ export abstract class EmailBase<
         'The from of an e-mail connection is no mailbox',
         {
           connection: this.name,
+          driver: this.tech,
           hint: 'The from of the options is the sender of every message that gives none; it is an address, with a name or without.',
           fix: "Give an address: from: 'noreply@velo.example', 'Velo <noreply@velo.example>' or { address, name }.",
         },
@@ -830,7 +861,7 @@ export abstract class EmailBase<
     const expired = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
         controller.abort();
-        reject(new EmailTimeoutError({ connection: this.name, op }));
+        reject(new EmailTimeoutError({ connection: this.name, driver: this.tech, op }));
       }, limitMs);
     });
     try {

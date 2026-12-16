@@ -124,7 +124,12 @@ export class EmailResend extends EmailBase<HttpClient, EmailResendOptions> {
   ): Promise<EmailSent> {
     if (wire.to.length === 0) {
       // Resend needs a `to`; a message to cc or bcc only never reaches it.
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'to' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'to',
+      });
     }
     const { body } = await native.post<ResendAnswer | undefined>('emails', this._bodyOf(wire), {
       signal,
@@ -132,7 +137,7 @@ export class EmailResend extends EmailBase<HttpClient, EmailResendOptions> {
     });
     const id = body?.id;
     if (typeof id !== 'string' || id === '') {
-      throw new EmailProviderError({ connection: this.name, op: 'send' });
+      throw new EmailProviderError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     return { messageId: id, accepted: wire.recipients };
   }
@@ -159,6 +164,13 @@ export class EmailResend extends EmailBase<HttpClient, EmailResendOptions> {
     // or 400 for a message Resend refuses (rejected).
     const status = e.params['status'];
     return typeof status === 'number' ? this.classOfStatus(status) : undefined;
+  }
+
+  protected override errorReasonOf(e: unknown): string | undefined {
+    const answer = e instanceof BaseError ? e.sensitive['body'] : undefined;
+    const name =
+      typeof answer === 'object' && answer !== null && 'name' in answer ? answer.name : undefined;
+    return typeof name === 'string' ? name : undefined;
   }
 
   /** The JSON body of `POST /emails`. */

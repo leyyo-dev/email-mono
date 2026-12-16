@@ -128,7 +128,12 @@ export class EmailMailjet extends EmailBase<HttpClient, EmailMailjetOptions> {
   ): Promise<EmailSent> {
     if (wire.to.length === 0) {
       // Mailjet needs a `To`; a message to cc or bcc only never reaches it.
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'to' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'to',
+      });
     }
     const { body } = await native.post<MailjetAnswer | undefined>('v3.1/send', this._bodyOf(wire), {
       signal,
@@ -141,7 +146,7 @@ export class EmailMailjet extends EmailBase<HttpClient, EmailMailjetOptions> {
       // A 200 that is no success: the class of its own status.
       const status = result?.Errors?.[0]?.StatusCode;
       const cls = typeof status === 'number' ? this.classOfStatus(status) : EmailProviderError;
-      throw new cls({ connection: this.name, op: 'send' });
+      throw new cls({ connection: this.name, driver: this.tech, op: 'send' });
     }
     return { messageId: id, accepted: wire.recipients };
   }

@@ -174,7 +174,7 @@ export class EmailAlibaba extends EmailBase<HttpClient, EmailAlibabaOptions> {
     // EnvId names the sending in DirectMail's records; RequestId only the call.
     const id = typeof body?.EnvId === 'string' && body.EnvId !== '' ? body.EnvId : body?.RequestId;
     if (typeof id !== 'string' || id === '') {
-      throw new EmailProviderError({ connection: this.name, op: 'send' });
+      throw new EmailProviderError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     return { messageId: id, accepted: wire.recipients };
   }
@@ -203,13 +203,20 @@ export class EmailAlibaba extends EmailBase<HttpClient, EmailAlibabaOptions> {
     return typeof status === 'number' ? this.classOfStatus(status) : undefined;
   }
 
+  protected override errorReasonOf(e: unknown): string | undefined {
+    const answer = e instanceof BaseError ? e.sensitive['body'] : undefined;
+    const code =
+      typeof answer === 'object' && answer !== null && 'Code' in answer ? answer.Code : undefined;
+    return typeof code === 'string' ? code : undefined;
+  }
+
   /**
    * What `SingleSendMail` cannot take, refused before the call.
    * @throws {EmailInvalidError} with the `field`.
    */
   private _check(wire: WireEmail): void {
     const refuse = (field: string): never => {
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field });
+      throw new EmailInvalidError({ connection: this.name, driver: this.tech, op: 'send', field });
     };
     const [tag] = wire.tags;
     if (wire.to.length === 0 || wire.to.length > MAX_TO) {
@@ -251,7 +258,12 @@ export class EmailAlibaba extends EmailBase<HttpClient, EmailAlibabaOptions> {
     const data: Record<string, string> = {};
     for (const [key, value] of Object.entries(template.data)) {
       if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
-        throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'template' });
+        throw new EmailInvalidError({
+          connection: this.name,
+          driver: this.tech,
+          op: 'send',
+          field: 'template',
+        });
       }
       data[key] = String(value);
     }

@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-sparkpost",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "description": "The SparkPost driver of the Leyyo e-mail senders: its transmissions API through HttpClient of @leyyo/http, without the SDK",
   "keywords": [
     "leyyo",

@@ -182,6 +182,15 @@ export class EmailSmtp extends EmailBase<EmailSmtpTransport, EmailSmtpOptions> {
       : this._classOfCode(code, originalCode);
   }
 
+  protected override errorReasonOf(e: unknown): string | undefined {
+    if (typeof e !== 'object' || e === null) {
+      return undefined;
+    }
+    // The server's reply code (`550`), else nodemailer's code (`EENVELOPE`).
+    const { code, responseCode } = e as NodemailerError;
+    return typeof responseCode === 'number' ? String(responseCode) : code;
+  }
+
   /** The class of nodemailer's code of an error without an SMTP reply. */
   private _classOfCode(
     code: string | undefined,
@@ -327,6 +336,7 @@ export class EmailSmtp extends EmailBase<EmailSmtpTransport, EmailSmtpOptions> {
         'The tags header of an SMTP connection is no header name',
         {
           connection: this.name,
+          driver: this.tech,
           hint: 'tagsHeader names the header the tags of a message go into; a header name is printable ASCII without spaces or a colon.',
           fix: "Give a header name the relay reads, e.g. tagsHeader: 'X-PM-Tag' or 'X-Mailgun-Tag', or leave it out to drop the tags.",
         },

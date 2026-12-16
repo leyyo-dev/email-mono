@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.21 (2026-12-16)
+
+Errors of a connection carry the driver and the provider's code as reason (email-22, dsr.10.4)
+
 ## 0.1.20 (2026-12-14)
 
 Add the since records of the config keys

@@ -113,11 +113,21 @@ export class EmailMailtrap extends EmailBase<HttpClient, EmailMailtrapOptions> {
   ): Promise<EmailSent> {
     if (wire.to.length === 0) {
       // Mailtrap needs a `to`; a message to cc or bcc only never reaches it.
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'to' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'to',
+      });
     }
     if (wire.template !== undefined && wire.subject !== undefined) {
       // The template renders the subject; Mailtrap refuses one next to it.
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'subject' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'subject',
+      });
     }
     const { body } = await native.post<MailtrapAnswer | undefined>(this._path, this._bodyOf(wire), {
       signal,
@@ -125,7 +135,7 @@ export class EmailMailtrap extends EmailBase<HttpClient, EmailMailtrapOptions> {
     });
     const id = body?.message_ids?.[0];
     if (body?.success !== true || typeof id !== 'string' || id === '') {
-      throw new EmailProviderError({ connection: this.name, op: 'send' });
+      throw new EmailProviderError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     return { messageId: id, accepted: wire.recipients };
   }

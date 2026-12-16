@@ -160,7 +160,7 @@ export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
     );
     const id = answer.envelopeId;
     if (typeof id !== 'string' || id === '') {
-      throw new EmailProviderError({ connection: this.name, op: 'send' });
+      throw new EmailProviderError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     const suppressed = new Set(
       (Array.isArray(answer.suppressedRecipients) ? answer.suppressedRecipients : []).map((a) =>
@@ -186,6 +186,13 @@ export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
       return CODES[code] ?? this.classOfStatus(e.statusCode);
     }
     return this._noAnswerClassOf(e);
+  }
+
+  protected override errorReasonOf(e: unknown): string | undefined {
+    if (typeof e !== 'object' || e === null || !('serviceCode' in e)) {
+      return undefined;
+    }
+    return typeof e.serviceCode === 'string' && e.serviceCode !== '' ? e.serviceCode : undefined;
   }
 
   /**

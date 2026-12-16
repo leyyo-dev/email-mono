@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-mailtrap",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "description": "The Mailtrap driver of the Leyyo e-mail senders: its sending and sandbox APIs through HttpClient of @leyyo/http, without the SDK",
   "keywords": [
     "leyyo",

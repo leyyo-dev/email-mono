@@ -75,6 +75,7 @@ export class EmailYandex extends EmailSes {
           'A Postbox connection needs the static access key of a service account',
           {
             connection: this.name,
+            driver: this.tech,
             hint: 'Postbox signs with SigV4 and the static access key of a service account; it takes no AWS credential chain, and the SDK would otherwise read AWS_* of another cloud.',
             fix: 'Give accessKeyId and secretAccessKey (EMAIL_YANDEX_ACCESS_KEY_ID, EMAIL_YANDEX_SECRET_ACCESS_KEY) of a key of a service account with the postbox.sender role.',
           },
@@ -112,7 +113,7 @@ export class EmailYandex extends EmailSes {
    */
   private _check(wire: WireEmail): void {
     const refuse = (field: string): never => {
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field });
+      throw new EmailInvalidError({ connection: this.name, driver: this.tech, op: 'send', field });
     };
     if (wire.replyTo !== undefined) {
       refuse('reply-to');

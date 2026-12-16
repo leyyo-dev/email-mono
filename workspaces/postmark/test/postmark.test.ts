@@ -162,7 +162,7 @@ describe('the request', () => {
 });
 
 describe('errors', () => {
-  test('[email-t163] the error codes of Postmark first, then the status', async () => {
+  test('[email-t163] the error codes of Postmark first, then the status; the code is the reason', async () => {
     const email = await connected();
     const cases: [number, unknown, EmailErrorClass][] = [
       [401, { ErrorCode: 10 }, EmailAuthenticationError],
@@ -182,6 +182,10 @@ describe('errors', () => {
       api.next.push({ status, body });
       const e = await testTool.rejectionOf(email.send(MESSAGE));
       assert.ok(e instanceof cls, `${String(status)} ${JSON.stringify(body)}: ${String(e)}`);
+      // The code of Postmark is the reason a caller sees (email-22).
+      const code = (body as { ErrorCode?: number }).ErrorCode;
+      assert.equal(e.params['reason'], code === undefined ? undefined : String(code));
+      testMatch.like(e.params, { connection: 'main', driver: 'postmark', op: 'send' });
     }
   });
 

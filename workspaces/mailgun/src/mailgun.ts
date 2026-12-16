@@ -109,7 +109,12 @@ export class EmailMailgun extends EmailBase<HttpClient, EmailMailgunOptions> {
   ): Promise<EmailSent> {
     if (wire.to.length === 0) {
       // Mailgun needs a `to`; a message to cc or bcc only never reaches it.
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'to' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'to',
+      });
     }
     const { body } = await native.post<MailgunAnswer | undefined>(this._path, this._formOf(wire), {
       signal,
@@ -117,7 +122,7 @@ export class EmailMailgun extends EmailBase<HttpClient, EmailMailgunOptions> {
     });
     const id = body?.id?.replace(/^<|>$/g, '');
     if (id === undefined || id === '') {
-      throw new EmailProviderError({ connection: this.name, op: 'send' });
+      throw new EmailProviderError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     return { messageId: id, accepted: wire.recipients };
   }

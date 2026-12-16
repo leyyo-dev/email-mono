@@ -192,7 +192,7 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
     );
     const id = body?.id;
     if (typeof id !== 'string' || id === '') {
-      throw new EmailProviderError({ connection: this.name, op: 'send' });
+      throw new EmailProviderError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     return { messageId: id, accepted: wire.recipients };
   }
@@ -215,6 +215,14 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
     }
     const status = e.params['status'];
     return typeof status === 'number' ? this.classOfStatus(status) : undefined;
+  }
+
+  protected override errorReasonOf(e: unknown): string | undefined {
+    if (!(e instanceof BaseError)) {
+      return undefined;
+    }
+    const { reason, status } = this._errorOf(e.sensitive['body']);
+    return reason ?? status;
   }
 
   /** The address of a sender of the options: the base checked it when the connection opened. */
@@ -242,6 +250,7 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
         'A call of the Gmail client outside a send needs the from of the connection',
         {
           connection: this.name,
+          driver: this.tech,
           hint: 'The token of the service account is taken for one mailbox (the sub of its JWT): the sender of the message, else the from of the options.',
           fix: 'Give the connection a from (EMAIL_GMAIL_FROM), or send through connection.send(...).',
         },
@@ -306,10 +315,18 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
     }
     const status = this._fieldOf(this._fieldOf(e, 'response'), 'status');
     if (typeof status === 'number' && status >= 400 && status < 500) {
-      return EmailAuthenticationError.from(e, { connection: this.name, op: 'token' });
+      return EmailAuthenticationError.from(e, {
+        connection: this.name,
+        driver: this.tech,
+        op: 'token',
+      });
     }
     if (networkErrors.codeOf(e) !== undefined) {
-      return EmailUnavailableError.from(e, { connection: this.name, op: 'token' });
+      return EmailUnavailableError.from(e, {
+        connection: this.name,
+        driver: this.tech,
+        op: 'token',
+      });
     }
     return e;
   }
@@ -348,7 +365,7 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
-        reject(new EmailTimeoutError({ connection: this.name, op: 'connect' }));
+        reject(new EmailTimeoutError({ connection: this.name, driver: this.tech, op: 'connect' }));
       }, limitMs);
     });
     try {

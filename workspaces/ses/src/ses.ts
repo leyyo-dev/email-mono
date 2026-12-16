@@ -178,7 +178,7 @@ export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOp
     });
     const id = answer.MessageId;
     if (id === undefined || id === '') {
-      throw new EmailProviderError({ connection: this.name, op: 'send' });
+      throw new EmailProviderError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     return { messageId: id, accepted: wire.recipients };
   }
@@ -202,13 +202,21 @@ export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOp
     return typeof status === 'number' ? this.classOfStatus(status) : undefined;
   }
 
+  protected override errorReasonOf(e: unknown): string | undefined {
+    // Only an error of the service (it has `$metadata`): its name is SES's code.
+    if (typeof e !== 'object' || e === null || !('$metadata' in e) || !('name' in e)) {
+      return undefined;
+    }
+    return typeof e.name === 'string' ? e.name : undefined;
+  }
+
   /**
    * The SDK module, loaded by `open`; a client exists only after it.
    * @throws {EmailUnavailableError} before the first open (never, as `deliver` needs a client).
    */
   private _loaded(): typeof Sesv2 {
     if (this._sdk === undefined) {
-      throw new EmailUnavailableError({ connection: this.name, op: 'send' });
+      throw new EmailUnavailableError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     return this._sdk;
   }
@@ -268,7 +276,7 @@ export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOp
       };
     }
     const refuse = (field: string): never => {
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field });
+      throw new EmailInvalidError({ connection: this.name, driver: this.tech, op: 'send', field });
     };
     if (wire.subject !== undefined) {
       refuse('subject');

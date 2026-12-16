@@ -159,6 +159,7 @@ export class EmailCloudflare extends EmailBase<HttpClient, EmailCloudflareOption
         'The account of a Cloudflare e-mail connection is the id of a Cloudflare account',
         {
           connection: this.name,
+          driver: this.tech,
           hint: 'The account id is a part of the path of the API (accounts/{accountId}/email/sending/send).',
           fix: 'Give the account id from the overview of the dashboard: EMAIL_CLOUDFLARE_ACCOUNT_ID=0123456789abcdef0123456789abcdef.',
         },
@@ -202,11 +203,11 @@ export class EmailCloudflare extends EmailBase<HttpClient, EmailCloudflareOption
       // A 200 that is no success: the class of its code.
       const code = body.errors?.[0]?.code;
       const cls = (typeof code === 'number' ? CODES[code] : undefined) ?? EmailProviderError;
-      throw new cls({ connection: this.name, op: 'send', errorCode: code });
+      throw new cls({ connection: this.name, driver: this.tech, op: 'send', errorCode: code });
     }
     const id = body?.result?.message_id;
     if (typeof id !== 'string' || id === '') {
-      throw new EmailProviderError({ connection: this.name, op: 'send' });
+      throw new EmailProviderError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     const dropped = new Set(
       [body?.result?.permanent_bounces, body?.result?.suppressed_recipients]
@@ -244,13 +245,22 @@ export class EmailCloudflare extends EmailBase<HttpClient, EmailCloudflareOption
     return typeof status === 'number' ? this.classOfStatus(status) : undefined;
   }
 
+  protected override errorReasonOf(e: unknown): string | undefined {
+    const answer: unknown = e instanceof BaseError ? e.sensitive['body'] : undefined;
+    const code =
+      typeof answer === 'object' && answer !== null
+        ? (answer as SendAnswer).errors?.[0]?.code
+        : undefined;
+    return typeof code === 'number' ? String(code) : undefined;
+  }
+
   /**
    * What Cloudflare refuses, refused before the call.
    * @throws {EmailInvalidError} `field: 'to'`, `'headers'` or `'attachments'`.
    */
   private _check(wire: WireEmail): void {
     const refuse = (field: string): never => {
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field });
+      throw new EmailInvalidError({ connection: this.name, driver: this.tech, op: 'send', field });
     };
     if (wire.recipients.length > EMAIL_CLOUDFLARE_MAX_RECIPIENTS) {
       refuse('to');

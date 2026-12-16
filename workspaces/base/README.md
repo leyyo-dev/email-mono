@@ -222,13 +222,17 @@ loopback (a fake on this machine) needs nothing. A driver on `HttpClient` of `@l
 the provider refused this message), `EmailAuthenticationError` (500: refused credentials or
 sender, a setup problem), `EmailQuotaError` (429: a rate or a quota of the provider),
 `EmailTimeoutError` (504), `EmailUnavailableError` (503: the provider cannot be reached) and
-`EmailProviderError` (502: anything else); the library's error is the cause.
+`EmailProviderError` (502: anything else); the library's error is the cause. Every mapped error
+carries the connection's name (`connection`, `main` by default), its driver (`driver`: `ses`,
+`smtp`) and the operation (`op`); when the
+provider gives a code, it is the `reason` (`MessageRejected` of SES, `406` of Postmark, the reply
+`550` of an SMTP server), never a message or an address.
 
 ## Writing a driver
 
 A driver extends `EmailBase<N, O, C>` and implements `open()` (makes the client: a nodemailer
 transport, an `HttpClient` of `@leyyo/http`), `disconnect(native)`, `deliver(native, wire,
-signal)` and `errorClassOf(e)`; `pingServer(native, signal)` is optional (nothing by default, for
+signal)` and `errorClassOf(e)`; `errorReasonOf(e)` (the provider's code, the `reason`) and `pingServer(native, signal)` is optional (nothing by default, for
 an API without a free call). For `errorClassOf` the base has `isNetworkCode(code)` (Node's socket
 codes of a server that cannot be reached) and `classOfStatus(status)` (the class of an HTTP status:
 401 and 403 authentication, 429 quota, 408 and 504 timeout, 502 and 503 unavailable, another 4xx

@@ -164,6 +164,7 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
           'An ACS e-mail connection takes a connection string or Entra ID options, not both',
           {
             connection: this.name,
+            driver: this.tech,
             hint: 'The client signs with the access key of the connection string or sends an Entra ID token; with both it would be unclear which one the calls use.',
             fix: 'Keep EMAIL_ACS_CONNECTION_STRING, or remove it and keep EMAIL_ACS_ENDPOINT with the Entra ID options.',
           },
@@ -216,7 +217,7 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
     });
     const id = this._idOf(response.body, response.headers);
     if (id === undefined) {
-      throw new EmailProviderError({ connection: this.name, op: 'send' });
+      throw new EmailProviderError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     return { messageId: id, accepted: wire.recipients };
   }
@@ -255,6 +256,10 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
     return typeof status === 'number' ? this.classOfStatus(status) : undefined;
   }
 
+  protected override errorReasonOf(e: unknown): string | undefined {
+    return e instanceof BaseError ? this._codeOf(e.sensitive['body']) : undefined;
+  }
+
   /**
    * What ACS cannot take, refused before the call: more than 50 recipients, more than 7.5 MB of
    * files.
@@ -262,11 +267,21 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
    */
   private _check(wire: WireEmail): void {
     if (wire.recipients.length > EMAIL_ACS_MAX_RECIPIENTS) {
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'to' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'to',
+      });
     }
     const bytes = wire.attachments.reduce((sum, a) => sum + a.content.byteLength, 0);
     if (bytes > EMAIL_ACS_MAX_ATTACHMENT_BYTES) {
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'attachments' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'attachments',
+      });
     }
   }
 
@@ -282,6 +297,7 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
         'An ACS e-mail connection needs a connection string, or an endpoint for Entra ID',
         {
           connection: this.name,
+          driver: this.tech,
           hint: 'ACS takes the access key of the resource (its connection string) or an Entra ID token of an identity with a role on the resource, sent to its endpoint.',
           fix: 'Give EMAIL_ACS_CONNECTION_STRING, or EMAIL_ACS_ENDPOINT with the Entra ID options (EMAIL_ACS_CLIENT_SECRET, _MANAGED_IDENTITY_CLIENT_ID, ...; DefaultAzureCredential without them).',
         },
@@ -293,6 +309,7 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
         'The tenant of an ACS e-mail connection is its id or one of its domains',
         {
           connection: this.name,
+          driver: this.tech,
           hint: 'The tenant is a part of the address of the token endpoint of Entra ID.',
           fix: 'Give the directory (tenant) id of the app registration: EMAIL_ACS_TENANT_ID=00000000-0000-0000-0000-000000000000.',
         },
@@ -320,7 +337,7 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
-        reject(new EmailTimeoutError({ connection: this.name, op: 'connect' }));
+        reject(new EmailTimeoutError({ connection: this.name, driver: this.tech, op: 'connect' }));
       }, limitMs);
     });
     try {

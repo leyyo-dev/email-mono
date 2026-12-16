@@ -146,7 +146,7 @@ describe('login', () => {
 });
 
 describe('refusals and failures', () => {
-  test('[email-t199] a refused recipient: rejected alone, dropped from accepted with others', async () => {
+  test('[email-t199] a refused recipient: rejected alone with its reply as reason, dropped from accepted with others', async () => {
     const server = await serverOf({ refused: ['blocked@mail.example'] });
     const email = EmailSmtp.configure({
       host: '127.0.0.1',
@@ -154,10 +154,12 @@ describe('refusals and failures', () => {
       from: 'noreply@velo.example',
     }).attach();
     await email.connect();
-    await assert.rejects(
+    const refused = await testTool.rejectionOf(
       email.send({ to: 'blocked@mail.example', subject: 'Hi', text: 'Hello' }),
-      EmailRejectedError,
     );
+    assert.ok(refused instanceof EmailRejectedError, String(refused));
+    // The reply code of the server is the reason a caller sees (email-22).
+    assert.match(String(refused.params['reason']), /^5\d\d$|^EENVELOPE$/);
     const sent = await email.send({
       to: ['blocked@mail.example', 'zofia.wojcik@mail.example'],
       subject: 'Hi',

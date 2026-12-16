@@ -133,7 +133,12 @@ export class EmailBrevo extends EmailBase<HttpClient, EmailBrevoOptions> {
   ): Promise<EmailSent> {
     if (wire.to.length === 0) {
       // Brevo needs a `to`; a message to cc or bcc only never reaches it.
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'to' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'to',
+      });
     }
     const { body } = await native.post<BrevoAnswer | undefined>(
       'v3/smtp/email',
@@ -142,7 +147,7 @@ export class EmailBrevo extends EmailBase<HttpClient, EmailBrevoOptions> {
     );
     const id = body?.messageId;
     if (typeof id !== 'string' || id === '') {
-      throw new EmailProviderError({ connection: this.name, op: 'send' });
+      throw new EmailProviderError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     return { messageId: id, accepted: wire.recipients };
   }
@@ -167,6 +172,13 @@ export class EmailBrevo extends EmailBase<HttpClient, EmailBrevoOptions> {
     }
     const status = e.params['status'];
     return typeof status === 'number' ? this.classOfStatus(status) : undefined;
+  }
+
+  protected override errorReasonOf(e: unknown): string | undefined {
+    const answer = e instanceof BaseError ? e.sensitive['body'] : undefined;
+    const code =
+      typeof answer === 'object' && answer !== null && 'code' in answer ? answer.code : undefined;
+    return typeof code === 'string' ? code : undefined;
   }
 
   /** The JSON body of `POST /v3/smtp/email`. */

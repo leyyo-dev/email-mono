@@ -109,6 +109,7 @@ export class EmailScaleway extends EmailBase<HttpClient, EmailScalewayOptions> {
         'The region of a Scaleway e-mail connection is a region of Scaleway',
         {
           connection: this.name,
+          driver: this.tech,
           hint: 'The region is a part of the path of the API; Transactional Email runs in fr-par.',
           fix: 'Give a region such as EMAIL_SCALEWAY_REGION=fr-par, or leave it out.',
         },
@@ -146,7 +147,12 @@ export class EmailScaleway extends EmailBase<HttpClient, EmailScalewayOptions> {
     this.refuseTemplate(wire);
     const bytes = wire.attachments.reduce((sum, a) => sum + a.content.byteLength, 0);
     if (bytes > EMAIL_SCALEWAY_MAX_ATTACHMENT_BYTES) {
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'attachments' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'attachments',
+      });
     }
     const { body } = await native.post<CreateEmailAnswer | undefined>(
       this._path,
@@ -159,7 +165,7 @@ export class EmailScaleway extends EmailBase<HttpClient, EmailScalewayOptions> {
         ? first.message_id
         : first?.id;
     if (typeof id !== 'string' || id === '') {
-      throw new EmailProviderError({ connection: this.name, op: 'send' });
+      throw new EmailProviderError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     return { messageId: id, accepted: wire.recipients };
   }

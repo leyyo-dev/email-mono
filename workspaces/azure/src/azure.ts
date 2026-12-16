@@ -142,6 +142,7 @@ export class EmailAzure extends EmailBase<HttpClient, EmailAzureOptions> {
         'The tenant of an Azure e-mail connection is its id or one of its domains',
         {
           connection: this.name,
+          driver: this.tech,
           hint: 'The tenant is a part of the address of the token endpoint of Entra ID; it is the directory (tenant) id of the app registration, or a domain of the tenant.',
           fix: 'Give the directory (tenant) id from the overview of the app registration: EMAIL_AZURE_TENANT_ID=00000000-0000-0000-0000-000000000000.',
         },
@@ -199,7 +200,7 @@ export class EmailAzure extends EmailBase<HttpClient, EmailAzureOptions> {
     // 202 without a body: the id of Graph's request is the only id there is.
     const id = headers['request-id'] ?? headers['client-request-id'];
     if (id === undefined || id === '') {
-      throw new EmailProviderError({ connection: this.name, op: 'send' });
+      throw new EmailProviderError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     return { messageId: id, accepted: wire.recipients };
   }
@@ -240,6 +241,10 @@ export class EmailAzure extends EmailBase<HttpClient, EmailAzureOptions> {
     return typeof status === 'number' ? this.classOfStatus(status) : undefined;
   }
 
+  protected override errorReasonOf(e: unknown): string | undefined {
+    return e instanceof BaseError ? this._codeOf(e.sensitive['body']) : undefined;
+  }
+
   /** The name of an error of `@azure/identity`, `''` for anything else. */
   private _nameOf(e: unknown): string {
     return e instanceof Error ? e.name : '';
@@ -272,7 +277,7 @@ export class EmailAzure extends EmailBase<HttpClient, EmailAzureOptions> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
-        reject(new EmailTimeoutError({ connection: this.name, op: 'connect' }));
+        reject(new EmailTimeoutError({ connection: this.name, driver: this.tech, op: 'connect' }));
       }, limitMs);
     });
     try {
@@ -288,7 +293,12 @@ export class EmailAzure extends EmailBase<HttpClient, EmailAzureOptions> {
    */
   private _checkHeaders(wire: WireEmail): void {
     if (Object.keys(wire.headers).some((h) => !CUSTOM_HEADER.test(h))) {
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'headers' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'headers',
+      });
     }
   }
 
@@ -299,7 +309,12 @@ export class EmailAzure extends EmailBase<HttpClient, EmailAzureOptions> {
   private _checkSize(wire: WireEmail): void {
     const bytes = wire.attachments.reduce((sum, a) => sum + a.content.byteLength, 0);
     if (bytes > EMAIL_AZURE_MAX_ATTACHMENT_BYTES) {
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'attachments' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'attachments',
+      });
     }
   }
 

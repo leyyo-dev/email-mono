@@ -170,7 +170,7 @@ describe('the request', () => {
 });
 
 describe('errors', () => {
-  test('[email-t190] the names of SES and AWS first, then the status', async () => {
+  test('[email-t190] the names of SES and AWS first, then the status; the name is the reason', async () => {
     const email = await connected();
     const cases: [number, string, EmailErrorClass][] = [
       [400, 'MessageRejected', EmailRejectedError],
@@ -194,6 +194,8 @@ describe('errors', () => {
       api.next.push(errorOf(status, name));
       const e = await testTool.rejectionOf(email.send(MESSAGE));
       assert.ok(e instanceof cls, `${String(status)} ${name}: ${String(e)}`);
+      // The name of the service's error is the reason a caller sees (email-22).
+      assert.equal(e.params['reason'], name);
     }
   });
 

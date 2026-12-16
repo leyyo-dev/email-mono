@@ -139,11 +139,21 @@ export class EmailPostmark extends EmailBase<HttpClient, EmailPostmarkOptions> {
   ): Promise<EmailSent> {
     if (wire.to.length === 0) {
       // Postmark needs a `To`; a message to cc or bcc only never reaches it.
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'to' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'to',
+      });
     }
     if (wire.template !== undefined && wire.subject !== undefined) {
       // The template renders the subject; withTemplate takes none.
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'subject' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'subject',
+      });
     }
     const path = wire.template === undefined ? 'email' : 'email/withTemplate';
     const { body } = await native.post<PostmarkAnswer | undefined>(path, this._bodyOf(wire), {
@@ -155,7 +165,7 @@ export class EmailPostmark extends EmailBase<HttpClient, EmailPostmarkOptions> {
     if (code !== 0 || typeof id !== 'string' || id === '') {
       // A 200 that is no success: the class of its code.
       const cls = CODES[code] ?? EmailProviderError;
-      throw new cls({ connection: this.name, op: 'send', errorCode: code });
+      throw new cls({ connection: this.name, driver: this.tech, op: 'send', errorCode: code });
     }
     return { messageId: id, accepted: wire.recipients };
   }
@@ -182,6 +192,15 @@ export class EmailPostmark extends EmailBase<HttpClient, EmailPostmarkOptions> {
     }
     const status = e.params['status'];
     return typeof status === 'number' ? this.classOfStatus(status) : undefined;
+  }
+
+  protected override errorReasonOf(e: unknown): string | undefined {
+    const answer = e instanceof BaseError ? e.sensitive['body'] : undefined;
+    const code =
+      typeof answer === 'object' && answer !== null && 'ErrorCode' in answer
+        ? answer.ErrorCode
+        : undefined;
+    return typeof code === 'number' ? String(code) : undefined;
   }
 
   /** The JSON body of `POST /email`. */

@@ -189,11 +189,11 @@ export class EmailTencent extends EmailBase<EmailTencentNative, EmailTencentOpti
     const code = this._codeOf(body);
     if (code !== undefined) {
       const cls = this._classOfCode(code);
-      throw new cls({ connection: this.name, op: 'send', errorCode: code });
+      throw new cls({ connection: this.name, driver: this.tech, op: 'send', errorCode: code });
     }
     const id = body?.Response?.MessageId;
     if (typeof id !== 'string' || id === '') {
-      throw new EmailProviderError({ connection: this.name, op: 'send' });
+      throw new EmailProviderError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     return { messageId: id, accepted: wire.recipients };
   }
@@ -216,6 +216,10 @@ export class EmailTencent extends EmailBase<EmailTencentNative, EmailTencentOpti
     }
     const status = e.params['status'];
     return typeof status === 'number' ? this.classOfStatus(status) : undefined;
+  }
+
+  protected override errorReasonOf(e: unknown): string | undefined {
+    return e instanceof BaseError ? this._codeOf(e.sensitive['body']) : undefined;
   }
 
   /** `Response.Error.Code` of an answer; `undefined` when it has none. */
@@ -248,7 +252,7 @@ export class EmailTencent extends EmailBase<EmailTencentNative, EmailTencentOpti
    */
   private _check(wire: WireEmail): void {
     const refuse = (field: string): never => {
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field });
+      throw new EmailInvalidError({ connection: this.name, driver: this.tech, op: 'send', field });
     };
     if (wire.to.length > MAX_TO) {
       refuse('to');

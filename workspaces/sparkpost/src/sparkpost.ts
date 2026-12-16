@@ -125,7 +125,12 @@ export class EmailSparkpost extends EmailBase<HttpClient, EmailSparkpostOptions>
   ): Promise<EmailSent> {
     if (wire.to.length === 0) {
       // The `To` header of a cc or bcc recipient is the first `to`; without one it has none.
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'to' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'to',
+      });
     }
     const { body } = await native.post<SparkpostAnswer | undefined>(
       'api/v1/transmissions',
@@ -135,11 +140,11 @@ export class EmailSparkpost extends EmailBase<HttpClient, EmailSparkpostOptions>
     const results = body?.results;
     const id = results?.id;
     if (typeof id !== 'string' || id === '') {
-      throw new EmailProviderError({ connection: this.name, op: 'send' });
+      throw new EmailProviderError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     if (results?.total_accepted_recipients === 0) {
       // Every recipient was refused (suppressed, invalid).
-      throw new EmailRejectedError({ connection: this.name, op: 'send' });
+      throw new EmailRejectedError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     return { messageId: id, accepted: wire.recipients };
   }
@@ -158,6 +163,10 @@ export class EmailSparkpost extends EmailBase<HttpClient, EmailSparkpostOptions>
     const code = this._codeOf(e.sensitive['body']);
     const byCode = code === undefined ? undefined : CODES[code];
     return byCode ?? this._classOfStatus(e.params['status']);
+  }
+
+  protected override errorReasonOf(e: unknown): string | undefined {
+    return e instanceof BaseError ? this._codeOf(e.sensitive['body']) : undefined;
   }
 
   /** The class of a status, with SparkPost's own 420. */
@@ -231,7 +240,12 @@ export class EmailSparkpost extends EmailBase<HttpClient, EmailSparkpostOptions>
    */
   private _templateOf(wire: WireEmail, template: WireTemplate): Record<string, unknown> {
     if (wire.attachments.length > 0) {
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'attachments' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'attachments',
+      });
     }
     const headers = {
       ...wire.headers,

@@ -123,7 +123,12 @@ export class EmailSendgrid extends EmailBase<HttpClient, EmailSendgridOptions> {
   ): Promise<EmailSent> {
     if (wire.to.length === 0) {
       // A personalization of SendGrid needs a `to`; a message to cc or bcc only never reaches it.
-      throw new EmailInvalidError({ connection: this.name, op: 'send', field: 'to' });
+      throw new EmailInvalidError({
+        connection: this.name,
+        driver: this.tech,
+        op: 'send',
+        field: 'to',
+      });
     }
     const { headers } = await native.post('v3/mail/send', this._bodyOf(wire), {
       signal,
@@ -131,7 +136,7 @@ export class EmailSendgrid extends EmailBase<HttpClient, EmailSendgridOptions> {
     });
     const id = headers['x-message-id'];
     if (id === undefined || id === '') {
-      throw new EmailProviderError({ connection: this.name, op: 'send' });
+      throw new EmailProviderError({ connection: this.name, driver: this.tech, op: 'send' });
     }
     return { messageId: id, accepted: wire.recipients };
   }
@@ -164,7 +169,7 @@ export class EmailSendgrid extends EmailBase<HttpClient, EmailSendgridOptions> {
       retry: false,
     });
     if (!(body?.scopes ?? []).includes(SEND_SCOPE)) {
-      throw new EmailAuthenticationError({ connection: this.name, op });
+      throw new EmailAuthenticationError({ connection: this.name, driver: this.tech, op });
     }
   }
 
