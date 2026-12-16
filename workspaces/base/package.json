@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email",
-  "version": "0.1.25",
+  "version": "0.1.26",
   "description": "The base of the Leyyo e-mail senders (SMTP, Resend, SendGrid, Postmark): lifecycle, pool, setup, message checks, errors, metrics and a memory sender",
   "keywords": [
     "leyyo",
@@ -64,7 +64,7 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.144",
+    "@leyyo/core": "^2.0.249",
     "@leyyo/delayed": "^0.1.1",
     "@leyyo/delayed-entity": "^0.1.1"
   },
@@ -77,7 +77,7 @@
     }
   },
   "devDependencies": {
-    "@leyyo/core": "^2.0.144",
+    "@leyyo/core": "^2.0.249",
     "@leyyo/delayed": "^0.1.1",
     "@leyyo/delayed-entity": "^0.1.1",
     "@leyyo/email-testing": "*",
