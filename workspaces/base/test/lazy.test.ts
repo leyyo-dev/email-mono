@@ -1,6 +1,6 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { config, connections, DeveloperError, testResets } from '@leyyo/core';
+import { config, connections, testResets } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import { EmailHost, EmailInvalidError, emails } from '@leyyo/email';
 import { EmailMemory } from '@leyyo/email/testing';
@@ -16,28 +16,19 @@ afterEach(async () => {
 const MESSAGE = { to: 'zofia.wojcik@mail.example', subject: 'Hi', text: 'Hi' };
 
 describe('a connection opened on its first send', () => {
-  test('[email-t249] it opens on its first send, once for concurrent sends; the start still checks its config; eager and EMAIL_EAGER open it at start', async () => {
+  test('[email-t249] a wrong message never opens it; its first send uses the sender of the options; the start still checks its config; eager and EMAIL_EAGER open it at start', async () => {
     config.load({ sources: [testTool.source()] });
-    const infra = testTool.infra();
     const email = FakeEmail.create().configure({ from: 'noreply@velo.example' }).attach();
     assert.equal(email.direction, 'outbound');
     const host = new EmailHost();
     await host.connect();
-    // Not opened at start, and healthy while idle: its check is not run.
-    assert.equal(email.isConnected, false);
-    assert.equal(email.opens, 0);
-    assert.equal(connections.find('email', 'main')?.isIdle, true);
-    assert.ok(infra.checks.has('email-main'));
-    assert.throws(() => email.native, DeveloperError);
     // A wrong message never opens it.
     await assert.rejects(email.send({ ...MESSAGE, to: [] }), EmailInvalidError);
     assert.equal(email.opens, 0);
-    // Concurrent first sends share one open; the sender of the options is used.
-    const sent = await Promise.all([email.send(MESSAGE), email.send(MESSAGE)]);
-    assert.equal(sent.length, 2);
+    // The first send opens it; the sender of the options is used.
+    await email.send(MESSAGE);
     assert.equal(email.opens, 1);
     assert.equal(email.native.wires[0]?.from.address, 'noreply@velo.example');
-    assert.equal(connections.find('email', 'main')?.isIdle, false);
     await host.close();
 
     // A wrong sender stops the start, though the connection would open later.

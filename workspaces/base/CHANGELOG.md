@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.29 (2026-12-17)
+
+Lazy part of the data-source contract suite (test-153)
+
 ## 0.1.28 (2026-12-16)
 
 A message's own Message-ID, kept over its tries (email-289)
