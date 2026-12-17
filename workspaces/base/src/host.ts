@@ -52,9 +52,10 @@ export class EmailHost {
   @OnShutdown()
   async close(): Promise<void> {
     connections.stop('email');
+    // A close builds nothing: a setup left without .attach() was never started.
     await Promise.all(
-      emails
-        .list()
+      emails.$leyyo
+        .attached()
         .map((d) => closing.quietly(() => d.close(), { area: 'email', connection: d.name })),
     );
   }
