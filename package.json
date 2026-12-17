@@ -24,6 +24,7 @@
   "workspaces": [
     "workspaces/base",
     "workspaces/testing",
+    "workspaces/mail",
     "workspaces/smtp",
     "workspaces/resend",
     "workspaces/sendgrid",

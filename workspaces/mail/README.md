@@ -1,0 +1,171 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+                                   ░██░██                                ░██░██
+                                      ░██                                   ░██
+ ░███████ ░█████████████  ░██████  ░██░██       ░█████████████  ░██████  ░██░██
+░██    ░██░██   ░██   ░██      ░██ ░██░██░██████░██   ░██   ░██      ░██ ░██░██
+░█████████░██   ░██   ░██ ░███████ ░██░██       ░██   ░██   ░██ ░███████ ░██░██
+░██       ░██   ░██   ░██░██   ░██ ░██░██       ░██   ░██   ░██░██   ░██ ░██░██
+ ░███████ ░██   ░██   ░██ ░█████░██░██░██       ░██   ░██   ░██ ░█████░██░██░██
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+🟩 leyyo
+🟩 email
+🟩 mail
+🟩 template
+🟩 experimental
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
+Stability: experimental, no stability promise yet.
+
+# @leyyo/email-mail
+
+Mail classes, like the Mailables of Laravel: one class per mail (`OrderShippedMail`) with its
+recipients, its subject, its body from a template of `@leyyo/template` (HTML, and plain text when
+there is a text template) and its files. `mailer.send(mail)` renders it and sends it through a
+connection of `@leyyo/email`; `mailQueue.add(mail)` of `@leyyo/email-mail/queue` renders it now
+and sends it later from a worker of `@leyyo/queue`; `mailer.preview(mail)` only renders it, for
+development and tests.
+
+```bash
+npm install @leyyo/core @leyyo/email @leyyo/email-mail @leyyo/template @leyyo/template-mustache
+```
+
+## A mail
+
+```ts
+import { Mail, type MailContent, type MailEnvelope } from '@leyyo/email-mail';
+
+interface OrderShippedData {
+  readonly name: string;
+  readonly orderNo: string;
+}
+
+export class OrderShippedMail extends Mail<OrderShippedData> {
+  constructor(private readonly _order: Order) {
+    super();
+  }
+
+  envelope(): MailEnvelope {
+    return {
+      to: { address: this._order.email, name: this._order.customerName },
+      bcc: 'orders@shop.example',
+      subject: { root: 'shop.mail', key: 'order-shipped', params: { no: this._order.no } },
+    };
+  }
+
+  content(): MailContent<OrderShippedData> {
+    return {
+      template: 'emails/order-shipped',
+      data: { name: this._order.customerName, orderNo: this._order.no },
+    };
+  }
+
+  override attachments(): readonly EmailAttachment[] {
+    return [{ filename: 'invoice.pdf', content: this._order.invoicePdf }];
+  }
+}
+
+await mailer.send(new OrderShippedMail(order));
+```
+
+- `envelope()`: `to`, `cc`, `bcc`, `replyTo`, `from` (the connection's own when missing), the
+  `subject`, `headers` and `tags`, in the types of `EmailMessage` of `@leyyo/email`.
+- The subject is a text as it is, or a text key (`{ root, key, params }`) shown in the language
+  of the call by `texts.show` of `@leyyo/common-i18n`: a text missing in that language shows its
+  key (or the text of a fallback language) and is warned once.
+- `content()`: the name of the template and its data. The data may hold personal data; nothing of
+  it is logged.
+- `attachments()`: the files (`EmailAttachment` of `@leyyo/email`), none by default; it may
+  answer a promise (a file read from a store).
+- `connection`: the e-mail connection of the mail (`override readonly connection = 'billing'`);
+  the mailer's, else `main`, when missing.
+
+## Templates and engines
+
+The HTML body is the template of the mail rendered by the HTML engine; the text body is the
+template of the same name rendered by the text engine, when that engine has one. The two engines
+differ in their escaping: HTML escapes the values, a text body writes them as they are. The text
+engine therefore reads files of its own extension, `.text`:
+
+```text
+src/assets/templates/emails/order-shipped.mustache   the HTML body
+src/assets/templates/emails/order-shipped.text       the text body (optional)
+```
+
+```ts
+TemplateMustache.create().attach(); // the HTML engine: escape 'html', .mustache
+TemplateMustache.create('mail-text').template({ escape: 'none', extension: '.text' }).attach();
+```
+
+- Without a name the mailer takes the only attached engine that escapes HTML for the HTML bodies,
+  and the only one with `escape: 'none'` for the text bodies; several of a kind need a name:
+  `mailer.configure({ html: 'mustache', text: 'mail-text' })` (an engine itself works too).
+- Without a text engine, without a text template of the name, or with `text: false`, the mail
+  has an HTML body only. A text template that exists but fails to render fails the mail.
+- `mailer.configure({ connection: 'mails' })` sets the e-mail connection of mails that name none.
+- A worker renders a mail in the user's language with `callLanguage.prefer(user.language)` of
+  `@leyyo/core` first; the `t` helper of the templates and the subject follow it.
+
+## Preview
+
+```ts
+const preview = await mailer.preview(new OrderShippedMail(order));
+// { connection: 'main', template: 'emails/order-shipped', to, subject, html, text, attachments }
+```
+
+`preview` renders the mail as `send` would give it to the connection and sends nothing; it does not
+ask for the connection and does not check the message (the connection checks it on `send`).
+
+## Sending later through a queue
+
+`@leyyo/queue` is an optional peer dependency, loaded only by the `@leyyo/email-mail/queue` entry:
+
+```ts
+import { mailQueue } from '@leyyo/email-mail/queue';
+
+mailQueue.configure({ connection: 'mails' }); // the queue connection; `main` by default
+await mailQueue.add(new OrderShippedMail(order), { delayMs: 60_000 }); // the id of the job
+
+// In the pods that send mail:
+await mailQueue.process({ concurrency: 5 });
+```
+
+- `add` renders the mail at once, in the language and with the data of the call, and adds the
+  rendered message to the queue `emails.send-mail` (`MAIL_QUEUE`; `configure({ queue })` for
+  another). The options of a job of `@leyyo/queue` pass through (`delayMs`, `priority`, `key`,
+  `retries`, ...). Files are kept with the job, bytes in base64, so large files make large jobs.
+- An unknown e-mail connection is refused before anything is queued.
+- `process` starts the worker: each job is sent through the e-mail connection of its name. A mail
+  the connection refuses fails the try, which the queue tries again while tries are left; delivery
+  is at least once.
+- `sendJob(data)` sends one job's data, for a worker of the application's own (`@OnJob`) or jobs a
+  platform pushes.
+
+## Exports
+
+- `Mail`: the base class of a mail.
+- `mailer`: renders, sends and previews mails.
+- Types: `MailEnvelope`, `MailSubject`, `MailContent`, `MailerOptions`, `MailEngineRef`,
+  `MailPreview`, `Mailer`.
+- `@leyyo/email-mail/queue`: `mailQueue`, `MAIL_QUEUE` and the types `MailQueue`,
+  `MailQueueOptions`, `MailQueueAddInput`, `MailQueueProcessOptions`, `MailJobData`,
+  `MailJobAttachment`.
+
+## Developer errors
+
+| Key                             | When                                                        |
+| ------------------------------- | ----------------------------------------------------------- |
+| `leyyo.email.mail.no-engine`    | no engine escapes HTML, or the engine named is not attached |
+| `leyyo.email.mail.many-engines` | several engines escape alike and the mailer names none      |
+
+The errors of `render` of `@leyyo/template` (`leyyo.template.not-found` for a missing HTML
+template, `TemplateRenderError`) and of `@leyyo/email` (`leyyo.email.not-found`,
+`EmailInvalidError`, ...) come as they are.
