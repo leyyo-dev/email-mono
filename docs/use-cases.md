@@ -396,3 +396,31 @@ eager by default.
 **email-d260** email-t257 — `eager` with `connectionScope: 'request'`: refused
 (`leyyo.email.eager-request`), the option at attach, or `EMAIL_EAGER=true` at start; never
 ignored.
+
+## Notifications of the records sent by mail (2026-12-18)
+
+**Situation.** An order is shipped and the customer should hear of it in the app and by mail. The
+record hook of the order sends an `OrderShipped` notification of `@leyyo/entity` through the
+outbox, so it goes only when the write commits; something has to turn each delivery for the mail
+channel into a mail, through the provider the service already sends with.
+
+**In NestJS.** Notifications are a module of their own or a third-party library with its own
+mailer; the service wires its mail provider into it by hand, and a mail lost between the commit
+and the send is not seen.
+
+**What Leyyo offers.** `EmailNotificationChannel` of `@leyyo/email/notification` is the `mail`
+channel of `notifier`: `notifier.use(new EmailNotificationChannel())`. The notification renders
+the mail itself (`render('mail', recipient)` answers `subject` and `text` or `html`, or a
+`template`), and the channel sends it through a connection of `emails` (`main` by default), to the
+recipient's `addresses.mail` or the address `addressOf` looks up. `@leyyo/entity` is an optional
+peer: services that send no notifications never load it.
+
+**What it brings.**
+
+- One place to write a notification: its class says what the mail says; the provider is the
+  service's connection, switched by its config.
+- A mail the provider refuses leaves the delivery in the outbox, tried again; `messageIdDomain`
+  gives every try the same `Message-ID` on drivers that take one, so the receiver drops a copy.
+- A recipient without a mail address is skipped and logged, never tried again for nothing.
+
+**email-u312** email-t308, email-t309, email-t310, email-t311

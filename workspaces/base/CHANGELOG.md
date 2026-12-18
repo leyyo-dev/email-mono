@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.31 (2026-12-18)
+
+email: notification channel for entity notifications (entity-970)
+
 ## 0.1.30 (2026-12-18)
 
 Move the pool onto core's dataSourcePools (common-1980)

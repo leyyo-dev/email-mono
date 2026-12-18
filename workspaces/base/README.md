@@ -146,6 +146,55 @@ await delayedJobs.cancel(id); // or reschedule(id, { delayMs })
 - With `records` the message is not sent once its records are gone, in the trash or moved on
   (`@leyyo/delayed-entity`, loaded only then).
 
+## Notifications of the records by mail
+
+`@leyyo/email/notification` sends the notifications of `@leyyo/entity` (an optional peer, entity-23)
+by mail: `EmailNotificationChannel` is a `NotificationChannel` that the application adds to
+`notifier`. The notification renders what the mail says, for the channel's name (`mail`).
+
+```ts
+import { EntityNotification, notifier, type NotificationContent } from '@leyyo/entity';
+import { EmailNotificationChannel } from '@leyyo/email/notification';
+
+class OrderShipped extends EntityNotification {
+  readonly name = 'velo.shop.OrderShipped';
+  override readonly channels = ['inbox', 'mail'];
+  constructor(private readonly _order: Order) {
+    super();
+  }
+  override render(channel: string, recipient: NotificationRecipient): NotificationContent {
+    return channel === 'mail'
+      ? { subject: `Order ${this._order.id} shipped`, text: '...', html: '<p>...</p>' }
+      : this.toData();
+  }
+  toData(): NotificationContent {
+    return { orderId: this._order.id };
+  }
+}
+
+notifier.use(
+  new EmailNotificationChannel({
+    connection: 'main', // the connection of `emails` it sends through; `main` by default
+    addressOf: (d) => users.findEmail(d.recipient.id), // when the recipient gave no `addresses.mail`
+  }),
+);
+// in a hook: ctx.notify({ id: customer.id, addresses: { mail: customer.email } }, new OrderShipped(order))
+```
+
+| Option            | Default          | What it does                                                                                   |
+| ----------------- | ---------------- | ---------------------------------------------------------------------------------------------- |
+| `name`            | `mail`           | the channel's name, which notifications and recipients choose it by                            |
+| `connection`      | `main`           | the connection of `emails` it sends through                                                    |
+| `from`            | the connection's | the sender                                                                                     |
+| `addressOf`       | none             | finds the address of a delivery whose recipient gave none                                      |
+| `messageIdDomain` | none             | `Message-ID` `<delivery id@domain>`, the same on every try; only drivers that take `messageId` |
+
+- The content's `subject`, `text`, `html`, `template` (`{ id, data }`) and `tags` make the message;
+  other fields are left out. Content without a subject or body is refused by the connection
+  (`EmailInvalidError`), and so is any message it refuses: the delivery stays in the outbox, tried
+  again (email-t311).
+- A delivery without an address, given or found, is skipped and logged as a warning (email-t309).
+
 ## When a connection opens
 
 A connection opens on its first `send` (or `ping`), not at start: the driver loads its library
