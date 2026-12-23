@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.32 (2026-12-23)
+
+a source attached after the start is opened, health-checked and closed (record-39)
+
 ## 0.1.31 (2026-12-18)
 
 email: notification channel for entity notifications (entity-970)

@@ -54,9 +54,14 @@ export class FakeEmail extends EmailBase<FakeClient> {
 
   /** How many times the connection opened. */
   opens = 0;
+  /** When set, `open` fails with it. */
+  failOpen: Error | undefined;
 
   protected open(): Promise<FakeClient> {
     this.opens++;
+    if (this.failOpen !== undefined) {
+      return Promise.reject(this.failOpen);
+    }
     return Promise.resolve({ wires: [], signals: [], pings: 0, isClosed: false });
   }
 
