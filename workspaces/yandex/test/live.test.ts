@@ -4,6 +4,7 @@ import { config, envSource } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import { emails } from '@leyyo/email';
 import { EMAIL_YANDEX_CONFIG, EmailYandex } from '@leyyo/email-yandex';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // Sends one real message through Yandex Cloud Postbox when the key, the sender and the recipient
 // are all set: EMAIL_YANDEX_ACCESS_KEY_ID, EMAIL_YANDEX_SECRET_ACCESS_KEY, EMAIL_YANDEX_FROM (an
@@ -20,6 +21,11 @@ afterAll(() => {
 });
 
 describe.skipIf(!isSet)('live', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/email-yandex',
+    target: 'Yandex Cloud Postbox (Amazon SES v2 compatible API)',
+    kind: 'account',
+  });
   test('[email-t221] sends one message through Postbox and answers its id', async () => {
     const email = EmailYandex.configure(EMAIL_YANDEX_CONFIG).attach();
     config.load({ sources: [envSource()] });

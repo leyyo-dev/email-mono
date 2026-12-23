@@ -5,6 +5,7 @@ import { testTool } from '@leyyo/core/testing';
 import { emails } from '@leyyo/email';
 import { EMAIL_AZURE_CONFIG, EmailAzure } from '@leyyo/email-azure';
 import { attachFetch } from './fake-api.ts';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // Sends one real message through Microsoft Graph when the tenant, the app and the recipient are
 // all set: EMAIL_AZURE_TENANT_ID, EMAIL_AZURE_CLIENT_ID, EMAIL_AZURE_CLIENT_SECRET,
@@ -22,6 +23,11 @@ afterAll(() => {
 });
 
 describe.skipIf(!isSet)('live', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/email-azure',
+    target: 'Microsoft Graph v1.0 sendMail (Microsoft 365)',
+    kind: 'account',
+  });
   test('[email-t65] sends one message through Graph and answers its request id', async () => {
     attachFetch();
     const email = EmailAzure.configure(EMAIL_AZURE_CONFIG).attach();

@@ -5,6 +5,7 @@ import { testTool } from '@leyyo/core/testing';
 import { emails } from '@leyyo/email';
 import { EMAIL_ACS_CONFIG, EmailAcs } from '@leyyo/email-acs';
 import { attachFetch } from './fake-api.ts';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // Sends one real message through Azure Communication Services Email when the resource, the sender
 // and the recipient are all set: EMAIL_ACS_CONNECTION_STRING, or EMAIL_ACS_ENDPOINT with
@@ -25,6 +26,11 @@ afterAll(() => {
 });
 
 describe.skipIf(!isSet)('live', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/email-acs',
+    target: 'Azure Communication Services Email API 2025-09-01',
+    kind: 'account',
+  });
   test('[email-t39] sends one message through ACS and answers its operation id', async () => {
     attachFetch();
     const email = EmailAcs.configure(EMAIL_ACS_CONFIG).attach();

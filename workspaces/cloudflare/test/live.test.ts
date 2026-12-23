@@ -5,6 +5,7 @@ import { testTool } from '@leyyo/core/testing';
 import { emails } from '@leyyo/email';
 import { EMAIL_CLOUDFLARE_CONFIG, EmailCloudflare } from '@leyyo/email-cloudflare';
 import { attachFetch } from './fake-api.ts';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // Sends one real message through Cloudflare Email Service when the token, the account, the sender
 // and the recipient are all set: EMAIL_CLOUDFLARE_API_TOKEN, EMAIL_CLOUDFLARE_ACCOUNT_ID,
@@ -20,6 +21,11 @@ afterAll(() => {
 });
 
 describe.skipIf(!isSet)('live', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/email-cloudflare',
+    target: 'Cloudflare Email Service API v4',
+    kind: 'account',
+  });
   test('[email-t119] sends one message through Cloudflare and answers its Message-ID', async () => {
     attachFetch();
     const email = EmailCloudflare.configure(EMAIL_CLOUDFLARE_CONFIG).attach();

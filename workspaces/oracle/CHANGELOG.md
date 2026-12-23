@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.20 (2026-12-23)
+
+tests: suites against real servers record their run with vitestKit.useRealRun (site-33)
+
 ## 0.1.19 (2026-12-16)
 
 A message's own Message-ID, kept over its tries (email-289)

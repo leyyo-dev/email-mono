@@ -86,6 +86,10 @@ package's `src/namespace.ts` (`FQN.of('X')`, prefix `leyyo.email`), made with `l
   driver is `test/live.test.ts`, run when its keys and `EMAIL_{DRIVER}_TEST_TO` are set; it prints
   no value. A driver whose provider has a
   sandbox mode (a test key, a sandbox domain) uses it there.
+- A live suite names what it runs against with `vitestKit.useRealRun(...)` of `@leyyo/test`. A
+  full run with the driver's keys and `LEYYO_REAL_RUNS=1` (`LEYYO_REAL_RUNS=1 npm test`) records
+  it in `docs/real-runs.json`; never record with a filter (`-t`, one file), and never write a
+  line by hand.
 - SMTP drivers test against an in-process `smtp-server` on a free local port; HTTP drivers against
   a fake of the provider's API on a local HTTP server (`vitestKit.useHttpServer` of `@leyyo/test`)
   through `@leyyo/http-fetch` (`test/fake-api.ts`). No test reaches the network.

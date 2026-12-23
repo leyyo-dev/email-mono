@@ -4,6 +4,7 @@ import { config, envSource } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import { emails } from '@leyyo/email';
 import { EMAIL_ORACLE_CONFIG, EmailOracle } from '@leyyo/email-oracle';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // Sends one real message through OCI Email Delivery when the key, the account, the region and the
 // recipient are all set: EMAIL_ORACLE_TENANCY_ID, EMAIL_ORACLE_USER_ID, EMAIL_ORACLE_FINGERPRINT,
@@ -28,6 +29,11 @@ afterAll(() => {
 });
 
 describe.skipIf(!isSet)('live', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/email-oracle',
+    target: 'Oracle Cloud Email Delivery',
+    kind: 'account',
+  });
   test('[email-t151] sends one message through OCI and answers its envelope id', async () => {
     const email = EmailOracle.configure(EMAIL_ORACLE_CONFIG).attach();
     config.load({ sources: [envSource()] });

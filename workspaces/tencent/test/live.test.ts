@@ -4,6 +4,7 @@ import { config, envSource } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import { emails } from '@leyyo/email';
 import { EMAIL_TENCENT_CONFIG, EmailTencent } from '@leyyo/email-tencent';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // Sends one real message through Tencent Cloud SES when the key, the region, the sender and the
 // recipient are all set: EMAIL_TENCENT_SECRET_ID, EMAIL_TENCENT_SECRET_KEY, EMAIL_TENCENT_REGION,
@@ -22,6 +23,11 @@ afterAll(() => {
 });
 
 describe.skipIf(!isSet)('live', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/email-tencent',
+    target: 'Tencent Cloud SES API 2020-10-02',
+    kind: 'account',
+  });
   test('[email-t209] sends one message through Tencent Cloud SES and answers its id', async () => {
     const email = EmailTencent.configure(EMAIL_TENCENT_CONFIG).attach();
     config.load({ sources: [envSource()] });

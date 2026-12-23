@@ -5,6 +5,7 @@ import { testTool } from '@leyyo/core/testing';
 import { emails } from '@leyyo/email';
 import { EMAIL_ALIBABA_CONFIG, EmailAlibaba } from '@leyyo/email-alibaba';
 import { attachFetch } from './fake-api.ts';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // Sends one real message through DirectMail when the AccessKey, the sender and the recipient are
 // all set: EMAIL_ALIBABA_ACCESS_KEY_ID, EMAIL_ALIBABA_ACCESS_KEY_SECRET, EMAIL_ALIBABA_FROM (a
@@ -23,6 +24,11 @@ afterAll(() => {
 });
 
 describe.skipIf(!isSet)('live', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/email-alibaba',
+    target: 'Alibaba Cloud DirectMail API 2015-11-23',
+    kind: 'account',
+  });
   test('[email-t51] sends one message through DirectMail and answers its EnvId', async () => {
     attachFetch();
     const email = EmailAlibaba.configure(EMAIL_ALIBABA_CONFIG).attach();

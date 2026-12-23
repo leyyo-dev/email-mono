@@ -5,6 +5,7 @@ import { testTool } from '@leyyo/core/testing';
 import { emails } from '@leyyo/email';
 import { EMAIL_GMAIL_CONFIG, EmailGmail } from '@leyyo/email-gmail';
 import { attachFetch } from './fake-api.ts';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // Sends one real message through the Gmail API when the service account, the sender and the
 // recipient are all set: EMAIL_GMAIL_CREDENTIALS_JSON (the key file of the service account),
@@ -20,6 +21,11 @@ afterAll(() => {
 });
 
 describe.skipIf(!isSet)('live', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/email-gmail',
+    target: 'Gmail API v1 (Google Workspace)',
+    kind: 'account',
+  });
   test('[email-t131] sends one message through Gmail and answers its id', async () => {
     attachFetch();
     const email = EmailGmail.configure(EMAIL_GMAIL_CONFIG).attach();

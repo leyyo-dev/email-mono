@@ -5,6 +5,7 @@ import { testTool } from '@leyyo/core/testing';
 import { emails } from '@leyyo/email';
 import { EMAIL_SCALEWAY_CONFIG, EmailScaleway } from '@leyyo/email-scaleway';
 import { attachFetch } from './fake-api.ts';
+import { vitestKit } from '@leyyo/test/vitest';
 
 // Sends one real message through Scaleway Transactional Email when the key, the project, the
 // sender and the recipient are all set: EMAIL_SCALEWAY_SECRET_KEY, EMAIL_SCALEWAY_PROJECT_ID,
@@ -20,6 +21,11 @@ afterAll(() => {
 });
 
 describe.skipIf(!isSet)('live', () => {
+  vitestKit.useRealRun({
+    package: '@leyyo/email-scaleway',
+    target: 'Scaleway Transactional Email API v1alpha1',
+    kind: 'account',
+  });
   test('[email-t172] sends one message through Scaleway and answers its Message-ID', async () => {
     attachFetch();
     const email = EmailScaleway.configure(EMAIL_SCALEWAY_CONFIG).attach();
