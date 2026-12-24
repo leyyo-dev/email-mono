@@ -1,5 +1,6 @@
 import { ErrorDef, TooManyRequestsError } from '@leyyo/core';
 import { FQN } from './namespace.ts';
+import { EMAIL_INTERNAL_PARAMS } from './internal-params.ts';
 
 /**
  * The provider refused the message for a limit: a rate, a daily quota, a plan's volume, a busy
@@ -7,5 +8,6 @@ import { FQN } from './namespace.ts';
  */
 @ErrorDef(FQN, {
   message: 'E-mail connection {{connection}} reached a limit of the provider ({{op}})',
+  internalParams: EMAIL_INTERNAL_PARAMS,
 })
 export class EmailQuotaError extends TooManyRequestsError {}

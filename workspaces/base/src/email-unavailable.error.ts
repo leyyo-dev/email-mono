@@ -1,5 +1,6 @@
 import { ErrorDef, ServiceUnavailableError } from '@leyyo/core';
 import { FQN } from './namespace.ts';
+import { EMAIL_INTERNAL_PARAMS } from './internal-params.ts';
 
 /**
  * The provider or the mail server cannot be reached: a refused or dropped connection, a DNS
@@ -8,5 +9,6 @@ import { FQN } from './namespace.ts';
  */
 @ErrorDef(FQN, {
   message: 'E-mail connection {{connection}} is unavailable ({{op}})',
+  internalParams: EMAIL_INTERNAL_PARAMS,
 })
 export class EmailUnavailableError extends ServiceUnavailableError {}

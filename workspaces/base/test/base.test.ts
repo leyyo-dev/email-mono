@@ -1,10 +1,11 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { ServiceUnavailableError } from '@leyyo/core';
+import { errorTexts, ServiceUnavailableError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   EMAIL_CALL_TIMEOUT_MS,
   EmailAuthenticationError,
+  EmailInvalidError,
   EmailProviderError,
   EmailQuotaError,
   EmailRejectedError,
@@ -75,6 +76,41 @@ describe('errors of the library', () => {
     const unmapped = new ServiceUnavailableError();
     email.native.next = unmapped;
     assert.equal(await testTool.rejectionOf(email.send(MESSAGE)), unmapped);
+  });
+
+  test('[email-t316] a refused message answers a caller with no connection or driver, while the service reads them', async () => {
+    const email = FakeEmail.create().configure({}).attach();
+    await email.connect();
+    email.native.next = fakeLibraryError({ status: 422 });
+    const e = await testTool.rejectionOf(email.send(MESSAGE));
+    assert.ok(e instanceof EmailRejectedError, String(e));
+    testMatch.like(e.params, { connection: 'main', driver: 'fake', op: 'send' });
+    assert.ok(e.message.includes('main'), e.message);
+    const json = e.toPublicJSON();
+    assert.deepEqual(json.params, { op: 'send' });
+    assert.equal(json.message, 'E-mail connection was refused the message by the provider (send)');
+    assert.equal(errorTexts.localize(e), json.message);
+  });
+
+  test('[email-t317] every error class of the package keeps the connection and the driver out of an answer', () => {
+    const kept = { op: 'send', field: 'subject' };
+    const params = { connection: 'main', driver: 'fake', ...kept };
+    for (const cls of [
+      EmailAuthenticationError,
+      EmailInvalidError,
+      EmailProviderError,
+      EmailQuotaError,
+      EmailRejectedError,
+      EmailTimeoutError,
+      EmailUnavailableError,
+    ]) {
+      const error = new cls(params);
+      const json = error.toPublicJSON();
+      assert.deepEqual(json.params, kept, cls.name);
+      assert.ok(!json.message.includes('main') && !json.message.includes('fake'), json.message);
+      assert.equal(errorTexts.localize(error), json.message, cls.name);
+      assert.equal(error.params['driver'], 'fake', cls.name);
+    }
   });
 });
 
