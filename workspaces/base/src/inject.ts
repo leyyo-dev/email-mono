@@ -9,7 +9,7 @@ interface InjectEmailOptions {
 }
 
 const injectEmailDef = builtin('leyyo.email.InjectEmail', () =>
-  registry.define<InjectEmailOptions>({
+  registry.define<InjectEmailOptions, 'accessor'>({
     fqn: 'leyyo.email.InjectEmail',
     targets: ['accessor'],
     category: 'di',
