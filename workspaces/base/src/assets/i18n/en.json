@@ -10,6 +10,7 @@
     "EmailTimeoutError": "E-mail connection {{connection}} did not answer in time ({{op}})",
     "EmailRejectedError": "E-mail connection {{connection}} was refused the message by the provider ({{op}})",
     "EmailInvalidError": "E-mail connection {{connection}} was given an invalid message ({{field}})",
-    "EmailProviderError": "E-mail connection {{connection}} failed ({{op}})"
+    "EmailProviderError": "E-mail connection {{connection}} failed ({{op}})",
+    "EmailUncertainSendError": "A mail may have gone on e-mail connection {{connection}}; it is not sent again"
   }
 }

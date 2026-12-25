@@ -56,13 +56,20 @@ export class FakeEmail extends EmailBase<FakeClient> {
   opens = 0;
   /** When set, `open` fails with it. */
   failOpen: Error | undefined;
+  /** When set, `open` waits for it before it gives its client. */
+  openGate: Promise<void> | undefined;
+  /** Every client `open` gave, in order. */
+  readonly openedClients: FakeClient[] = [];
 
-  protected open(): Promise<FakeClient> {
+  protected async open(): Promise<FakeClient> {
     this.opens++;
     if (this.failOpen !== undefined) {
-      return Promise.reject(this.failOpen);
+      throw this.failOpen;
     }
-    return Promise.resolve({ wires: [], signals: [], pings: 0, isClosed: false });
+    await this.openGate;
+    const client: FakeClient = { wires: [], signals: [], pings: 0, isClosed: false };
+    this.openedClients.push(client);
+    return client;
   }
 
   protected disconnect(native: FakeClient): Promise<void> {

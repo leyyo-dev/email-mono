@@ -98,7 +98,7 @@ const CODES: Readonly<Record<string, EmailErrorClass>> = {
  * operation (the status is in Azure Monitor and Event Grid). Tags are dropped: ACS has none.
  */
 export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
-  private _token: (() => Promise<string>) | undefined;
+  private readonly _tokens = new WeakMap<EmailAcsNative, () => Promise<string>>();
   private _apiVersion = EMAIL_ACS_API_VERSION;
   private _isTrackingDisabled: boolean | undefined;
 
@@ -181,25 +181,25 @@ export class EmailAcs extends EmailBase<EmailAcsNative, EmailAcsOptions> {
     const endpoint = this._entraEndpointOf(options).replace(/\/+$/, '');
     const token = this._tokenOf(options);
     await this._limited(token(), options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS);
-    this._token = token;
-    return new HttpClient({
+    const client = new HttpClient({
       ...this.insecureOption(),
       ...common,
       baseUrl: endpoint,
-      tokenProvider: token,
+      tokenProvider: this.preparedToken(token),
     });
+    this._tokens.set(client, token);
+    return client;
   }
 
   protected disconnect(): Promise<void> {
-    // The client holds no connection of its own; the next open takes a new token.
-    this._token = undefined;
+    // The client holds no connection of its own; its token goes with it.
     return Promise.resolve();
   }
 
-  protected override async pingServer(_native: EmailAcsNative, signal: AbortSignal): Promise<void> {
+  protected override async pingServer(native: EmailAcsNative, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted();
     // With Entra ID, the kept token or a new one; ACS has no call every sender may make.
-    await this._token?.();
+    await this._tokens.get(native)?.();
   }
 
   protected async deliver(

@@ -74,6 +74,9 @@ const STATUSES: Readonly<Record<string, EmailErrorClass>> = {
   DEADLINE_EXCEEDED: EmailTimeoutError,
 };
 
+/** What the client says of the call a token is for: its time limit. */
+type TokenCall = Parameters<GcpBearerProvider>[0];
+
 /**
  * Google Workspace over the Gmail API (`POST users/{mailbox}/messages/send` with the message as
  * base64url MIME in `raw`), through `HttpClient` of `@leyyo/http`, without Google's SDK. A
@@ -145,7 +148,7 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
       shouldSendCorrelationId: false,
       shouldPropagate: false,
       shouldSendToken: true,
-      tokenProvider: () => this._tokenOfCurrent(),
+      tokenProvider: this.preparedToken(this._currentToken()),
       ...limit,
     });
     this._defaultMailbox = this._addressOf(options.from);
@@ -240,12 +243,29 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
     return `${address.slice(0, at)}@${address.slice(at + 1).toLowerCase()}`;
   }
 
+  /** `_tokenOfCurrent` as a token provider that hears of a refused token, for every mailbox. */
+  private _currentToken(): () => Promise<string> {
+    return Object.assign((call?: TokenCall) => this._tokenOfCurrent(call), {
+      refuse: (token: string): void => {
+        for (const bearer of this._bearers.values()) {
+          // Each provider knows its own token; one of an older `@leyyo/cloud-gcp` has no `refuse`.
+          void bearer.then(
+            (provider) => {
+              (provider as { refuse?: (token: string) => void }).refuse?.(token);
+            },
+            () => undefined,
+          );
+        }
+      },
+    });
+  }
+
   /**
    * The token of the mailbox of the send on its way, else of the options' `from`.
    * @throws {DeveloperError} `leyyo.email.gmail.no-mailbox` for a call of the client outside a send
    * without a `from`.
    */
-  private _tokenOfCurrent(): Promise<string> {
+  private _tokenOfCurrent(call?: TokenCall): Promise<string> {
     const mailbox = this._mailbox.getStore() ?? this._defaultMailbox;
     if (mailbox === undefined) {
       throw new DeveloperError(
@@ -259,7 +279,7 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
         },
       );
     }
-    return this._tokenOf(mailbox);
+    return this._tokenOf(mailbox, call);
   }
 
   /**
@@ -270,7 +290,7 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
    * in the domain); {EmailUnavailableError} when the token endpoint cannot be reached.
    * @see RFC 7523
    */
-  private async _tokenOf(mailbox: string): Promise<string> {
+  private async _tokenOf(mailbox: string, call?: TokenCall): Promise<string> {
     let bearer = this._bearers.get(mailbox);
     if (bearer === undefined) {
       bearer = this._bearerOf(mailbox);
@@ -280,7 +300,7 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
     }
     const provider = await bearer;
     try {
-      return await provider();
+      return await provider(call);
     } catch (e) {
       throw this._tokenErrorOf(e);
     }

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { DeveloperError, provider } from '@leyyo/core';
-import { emails, EmailUnavailableError, type EmailAttachment } from '@leyyo/email';
+import { BaseError, DeveloperError, provider } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
+import { emails, EmailQuotaError, EmailTimeoutError, type EmailAttachment } from '@leyyo/email';
 import { EmailMemory } from '@leyyo/email/testing';
 import { Mail, mailer, type MailContent, type MailEnvelope } from '@leyyo/email-mail';
 import { MAIL_QUEUE, mailQueue, type MailJobData } from '@leyyo/email-mail/queue';
@@ -120,15 +121,56 @@ describe('mailQueue', () => {
     assert.equal(billing.sent.length, 1);
   });
 
-  test('[email-t305] a mail the connection refuses fails the try and is sent on the next one', async () => {
+  test('[email-t305] a mail that was surely not sent fails the try and is sent on the next one', async () => {
     const queue = await openQueue();
     await mailQueue.process();
-    mail.failNext(new EmailUnavailableError({ connection: 'main', op: 'send' }));
+    mail.failNext(new EmailQuotaError({ connection: 'main', op: 'send' }));
     await mailQueue.add(new ReceiptMail(), { retries: 1, retryDelayMs: 10 });
     await queue.drain();
     assert.equal(mail.sent.length, 1);
     const [job] = [...queue.native.values()];
     assert.equal((await queue.findJob(MAIL_QUEUE, job?.id ?? ''))?.attempts, 2);
+  });
+
+  test('[email-t355] a mail that may have gone fails its job at once and is sent again only by hand', async () => {
+    const queue = await openQueue();
+    await mailQueue.process();
+    mail.failNext(new EmailTimeoutError({ connection: 'main', op: 'send' }));
+    await mailQueue.add(new ReceiptMail(), { retries: 3, retryDelayMs: 10 });
+    await queue.drain();
+    assert.equal(mail.sent.length, 0, 'never sent again by itself');
+    const [job] = [...queue.native.values()];
+    const failed = await queue.findJob(MAIL_QUEUE, job?.id ?? '');
+    assert.equal(failed?.state, 'failed');
+    assert.equal(failed.attempts, 1);
+
+    mail.failNext(new EmailTimeoutError({ connection: 'main', op: 'send' }));
+    const error = await testTool.rejectionOf(mailQueue.sendJob(onlyJob(queue)));
+    assert.ok(error instanceof BaseError);
+    assert.equal(error.name, 'EmailUncertainSendError');
+    assert.equal(error.params['connection'], 'main');
+    await mailQueue.sendJob(onlyJob(queue));
+    assert.equal(mail.sent.length, 1);
+  });
+
+  test('[email-t356] a job with its own Message-ID that may have gone is tried again under the same one', async () => {
+    const queue = await openQueue();
+    await mailQueue.process();
+    mail.failNext(new EmailTimeoutError({ connection: 'main', op: 'send' }));
+    const data: MailJobData = {
+      connection: 'main',
+      template: 'emails/receipt',
+      message: {
+        to: 'ada@velo.example',
+        subject: 's',
+        text: 't',
+        messageId: '<job-1@velo.example>',
+      },
+    };
+    await queue.add(MAIL_QUEUE, { data, retries: 1, retryDelayMs: 10 });
+    await queue.drain();
+    assert.equal(mail.sent.length, 1);
+    assert.equal(mail.sent[0]?.messageId, '<job-1@velo.example>');
   });
 
   test('[email-t306] refuses a mail of an unknown e-mail connection before anything is queued', async () => {

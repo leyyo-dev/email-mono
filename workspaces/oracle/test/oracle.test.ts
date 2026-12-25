@@ -1,5 +1,7 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { once } from 'node:events';
+import { createServer, type AddressInfo } from 'node:net';
 import { simpleParser } from 'mailparser';
 import { config, envSource, registry, Sealed } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -188,5 +190,25 @@ describe('package', () => {
       'tenancyId',
       'userId',
     ]);
+  });
+
+  test('[email-t343] a refused connection leaves the message unsent, a send that ran out of time unknown', async () => {
+    const message = { to: 'ada@mail.example', subject: 'Hi', text: 'x' };
+    const email = await connected({ callTimeoutMs: 300 });
+    api.next.push('hang');
+    const late = await testTool.rejectionOf(email.send(message));
+    assert.ok(late instanceof EmailTimeoutError);
+    testMatch.like(late.params, { recipients: { unsent: 0, unknown: 1 } });
+    emails.$testReset();
+    // A port nothing listens on; fetch itself refuses well-known ones (`bad port`).
+    const server = createServer().listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const { port } = server.address() as AddressInfo;
+    server.close();
+    await once(server, 'close');
+    const down = await connected({ endpoint: `http://127.0.0.1:${String(port)}` });
+    const refused = await testTool.rejectionOf(down.send(message));
+    assert.ok(refused instanceof EmailUnavailableError);
+    testMatch.like(refused.params, { recipients: { unsent: 1, unknown: 0 } });
   });
 });

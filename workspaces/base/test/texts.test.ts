@@ -9,6 +9,7 @@ import {
   EmailRejectedError,
   EmailTimeoutError,
   EmailUnavailableError,
+  EmailUncertainSendError,
 } from '@leyyo/email';
 import en from '../src/assets/i18n/en.json' with { type: 'json' };
 
@@ -26,6 +27,7 @@ describe('en texts', () => {
       EmailRejectedError,
       EmailTimeoutError,
       EmailUnavailableError,
+      EmailUncertainSendError,
     ];
     for (const cls of classes) {
       assert.equal(typeof errors[cls.name], 'string', cls.name);
@@ -42,6 +44,7 @@ describe('en texts', () => {
       [422, new EmailRejectedError()],
       [400, new EmailInvalidError()],
       [502, new EmailProviderError()],
+      [422, new EmailUncertainSendError()],
     ];
     for (const [status, e] of statuses) {
       assert.equal(e.params['$status'], status);

@@ -115,7 +115,7 @@ export class EmailHost {
     return {
       area: 'email',
       name: email.name,
-      open: () => email.connect(),
+      open: (signal?: AbortSignal) => email.connect(signal),
       probe: () => connections.probe(email),
       unavailable: () => new EmailUnavailableError({ connection: email.name, op: 'down' }),
       direction: email.direction,

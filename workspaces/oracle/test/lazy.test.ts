@@ -23,6 +23,8 @@ vi.mock('oci-common', () => {
       SimpleAuthenticationDetailsProvider: Stub,
       MaxAttemptsTerminationStrategy: Stub,
       CircuitBreaker: Stub,
+      DefaultRequestSigner: Stub,
+      FetchHttpClient: Stub,
     },
   };
 });

@@ -1,6 +1,15 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { config, envSource, registry, Sealed } from '@leyyo/core';
+import { awsCredentials } from '@leyyo/cloud-aws';
+import {
+  config,
+  envSource,
+  logger,
+  registry,
+  Sealed,
+  BaseError,
+  ServiceUnavailableError,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   EmailAuthenticationError,
@@ -218,6 +227,45 @@ describe('errors', () => {
   });
 });
 
+describe('the options of .native(...)', () => {
+  test('[email-t320] an endpoint and a retry strategy never replace the driver’s: no other host gets the mail, no send goes twice', async () => {
+    const lines = logger.$testCapture();
+    const token = { getRetryCount: () => 0, getRetryDelay: () => 0 };
+    const strategy = {
+      acquireInitialRetryToken: () => Promise.resolve(token),
+      refreshRetryTokenForRetry: () => Promise.resolve(token),
+      recordSuccess: () => undefined,
+    };
+    const email = EmailSes.configure({
+      region: 'eu-west-1',
+      ...FAKE_CREDENTIALS,
+      endpoint: api.url(),
+    })
+      .native({ retryStrategy: strategy })
+      .attach();
+    await email.connect();
+    const before = api.requests().length;
+    api.next.push(errorOf(500, 'InternalFailure'));
+    await assert.rejects(email.send(MESSAGE), EmailProviderError);
+    assert.equal(api.requests().length, before + 1);
+    // Without an endpoint in the options it is Amazon's, never one the transport policy did not see.
+    const other = EmailSes.named('other')
+      .configure({ ...FAKE_CREDENTIALS })
+      .native({ region: 'eu-west-2', endpoint: 'http://127.0.0.1:9' })
+      .attach();
+    await other.connect();
+    assert.equal(other.native.config.endpoint, undefined);
+    // A region the options do not give stays, and is not called overridden.
+    assert.equal(await other.native.config.region(), 'eu-west-2');
+    testMatch.same(
+      lines
+        .filter((l) => l.message === 'an option of .native(...) is overridden by the options')
+        .map((l) => l.fields?.['option']),
+      ['retryStrategy', 'endpoint'],
+    );
+  });
+});
+
 describe('package', () => {
   test('[email-t192] the config', () => {
     assert.equal(EMAIL_SES_CONFIG, 'leyyo.email.ses.EmailSesConfig');
@@ -253,5 +301,63 @@ describe('package', () => {
       .attach();
     const error = await testTool.rejectionOf(email.connect());
     assert.equal((error as { code?: string }).code, 'leyyo.cloud.aws.partial-credentials');
+  });
+});
+
+describe('credentials that do not come', () => {
+  test('[email-t342] credentials that fail, or outlast callTimeoutMs, leave the message unsent', async () => {
+    const down = new ServiceUnavailableError({ provider: 'aws', op: 'credentials-timeout' });
+    const answers = [() => Promise.reject(down), () => new Promise<never>(() => undefined)];
+    for (const answer of answers) {
+      vi.spyOn(awsCredentials, 'sdkProviderOf').mockReturnValue(answer);
+      const email = EmailSes.configure({
+        region: 'eu-west-1',
+        endpoint: api.url(),
+        from: 'noreply@velo.example',
+        callTimeoutMs: 200,
+      }).attach();
+      const error = await testTool.rejectionOf(
+        email.send({ to: 'ada@mail.example', subject: 'Hi', text: 'x' }),
+      );
+      assert.ok(error instanceof BaseError);
+      testMatch.like(error.params, { recipients: { unsent: 1, unknown: 0 } });
+      emails.$testReset();
+    }
+  });
+
+  test('[email-t351] every send waits for the credentials itself: one that joined a read of another is unsent too, and none goes later', async () => {
+    for (const isOwn of [false, true]) {
+      const read = (): Promise<{ accessKeyId: string; secretAccessKey: string }> =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            resolve({ accessKeyId: 'AKIDTEST', secretAccessKey: 'secret' });
+          }, 700);
+        });
+      vi.spyOn(awsCredentials, 'sdkProviderOf').mockReturnValue(isOwn ? undefined : read);
+      const setup = isOwn ? EmailSes.create().native({ credentials: read }) : EmailSes.create();
+      const email = setup
+        .configure({
+          region: 'eu-west-1',
+          endpoint: api.url(),
+          from: 'noreply@velo.example',
+          callTimeoutMs: 300,
+        })
+        .attach();
+      await email.connect();
+      const before = api.requests().length;
+      const message = { to: 'ada@mail.example', subject: 'Hi', text: 'x' };
+      const first = testTool.rejectionOf(email.send(message));
+      await testTool.settle(150);
+      const joined = testTool.rejectionOf(email.send(message));
+      for (const error of [await first, await joined]) {
+        assert.ok(error instanceof BaseError);
+        testMatch.like(error.params, { recipients: { unsent: 1, unknown: 0 } });
+      }
+      await testTool.settle(500);
+      assert.equal(api.requests().length, before);
+      await email.send(message);
+      assert.equal(api.requests().length, before + 1);
+      emails.$testReset();
+    }
   });
 });

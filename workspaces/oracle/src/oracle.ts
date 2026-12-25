@@ -1,4 +1,4 @@
-import type { HookSet } from '@leyyo/core';
+import { networkErrors, type HookSet } from '@leyyo/core';
 import {
   EmailAuthenticationError,
   EmailBase,
@@ -110,19 +110,32 @@ export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
       options.passphrase ?? null,
     );
     const signal = this._signal;
+    // The SDK merges these into the options of every fetch: the signal of the send on its way.
+    const httpOptions = {
+      get signal(): AbortSignal | undefined {
+        return signal.getStore();
+      },
+    };
+    const http = new common.FetchHttpClient(
+      new common.DefaultRequestSigner(provider),
+      undefined,
+      httpOptions,
+    );
     const client = new email.EmailDPClient(
-      { authenticationDetailsProvider: provider },
+      {
+        httpClient: {
+          // The SDK keeps only the `code` of a failed fetch, whose cause has it.
+          send: (...given: Parameters<typeof http.send>) =>
+            http.send(...given).catch((e: unknown) => {
+              throw this._withCode(e);
+            }),
+        },
+      },
       {
         // A send that failed may have been delivered: sending again is the caller's choice.
         retryConfiguration: { terminationStrategy: new common.MaxAttemptsTerminationStrategy(1) },
         // The connection's state is the base's; no second breaker of the SDK.
         circuitBreaker: new common.CircuitBreaker({ disableClientCircuitBreaker: true }),
-        // The SDK merges these into the options of every fetch: the signal of the send on its way.
-        httpOptions: {
-          get signal(): AbortSignal | undefined {
-            return signal.getStore();
-          },
-        },
       },
     );
     client.regionId = options.region;
@@ -196,6 +209,12 @@ export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
       return undefined;
     }
     return typeof e.serviceCode === 'string' && e.serviceCode !== '' ? e.serviceCode : undefined;
+  }
+
+  /** An error of `fetch` with the network code of its cause as its own. */
+  private _withCode(e: unknown): unknown {
+    const code = networkErrors.codeOf(e);
+    return code !== undefined && e instanceof Error ? Object.assign(e, { code }) : e;
   }
 
   /**

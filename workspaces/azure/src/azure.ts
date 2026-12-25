@@ -99,7 +99,7 @@ const CODES: Readonly<Record<string, EmailErrorClass>> = {
  * `ping` asks the token provider again, which renews the token when it is due.
  */
 export class EmailAzure extends EmailBase<HttpClient, EmailAzureOptions> {
-  private _token: TokenProvider | undefined;
+  private readonly _tokens = new WeakMap<HttpClient, TokenProvider>();
   private _saveToSentItems = false;
 
   /** The setup of a Microsoft Graph connection; `main` without a name. */
@@ -161,26 +161,25 @@ export class EmailAzure extends EmailBase<HttpClient, EmailAzureOptions> {
       shouldSendCorrelationId: false,
       shouldPropagate: false,
       shouldSendToken: true,
-      tokenProvider: token,
+      tokenProvider: this.preparedToken(token),
       // 0 leaves the time to the client's provider.
       ...(timeoutMs === 0 ? {} : { timeoutMs }),
     });
     await this._limited(token, connectTimeoutMs ?? CONNECT_TIMEOUT_MS);
-    this._token = token;
+    this._tokens.set(client, token);
     this._saveToSentItems = options.saveToSentItems ?? false;
     return client;
   }
 
   protected disconnect(): Promise<void> {
-    // The client holds no connection of its own; the next open takes a new token.
-    this._token = undefined;
+    // The client holds no connection of its own; its token goes with it.
     return Promise.resolve();
   }
 
-  protected override async pingServer(_native: HttpClient, signal: AbortSignal): Promise<void> {
+  protected override async pingServer(native: HttpClient, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted();
     // The kept token, or a new one when it is due: Graph has no call every Mail.Send app may make.
-    await this._token?.();
+    await this._tokens.get(native)?.();
   }
 
   protected async deliver(

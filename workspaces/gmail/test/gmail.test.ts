@@ -10,8 +10,10 @@ import {
   registry,
   Sealed,
   testResets,
+  BaseError,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
+import { gcpCredentials } from '@leyyo/cloud-gcp';
 import {
   EmailAuthenticationError,
   EmailHost,
@@ -278,6 +280,31 @@ describe('package', () => {
     assert.equal(EMAIL_GMAIL_SCOPE, 'https://www.googleapis.com/auth/gmail.send');
   });
 
+  test('[email-t353] a refused token and the time limit of the call reach the provider of the mailbox', async () => {
+    const told: unknown[] = [];
+    vi.spyOn(gcpCredentials, 'bearerOf').mockReturnValue(
+      Object.assign(
+        (...given: unknown[]) => {
+          told.push(given);
+          return Promise.resolve('mailbox-token');
+        },
+        { refuse: (token: string) => void told.push(token) },
+      ),
+    );
+    const email = await connected();
+    const { tokenProvider } = (
+      email.native as unknown as {
+        _config: { tokenProvider: (call?: unknown) => Promise<string> };
+      }
+    )._config;
+    told.length = 0;
+    assert.equal(await tokenProvider({ timeoutMs: 800 }), 'mailbox-token');
+    assert.ok('refuse' in tokenProvider && typeof tokenProvider.refuse === 'function');
+    (tokenProvider as unknown as { refuse(token: string): void }).refuse('mailbox-token');
+    await testTool.settle(1);
+    assert.deepEqual(told, [[{ timeoutMs: 800 }], 'mailbox-token']);
+  });
+
   test('[email-t129] the main connection reads EMAIL_GMAIL_*, the key JSON of @leyyo/cloud-gcp', async () => {
     vi.stubEnv('EMAIL_GMAIL_CREDENTIALS_JSON', KEY_JSON);
     vi.stubEnv('EMAIL_GMAIL_API_URL', gmail.url());
@@ -302,5 +329,24 @@ describe('package', () => {
       .sort();
     assert.equal(sealed.length, 4);
     testMatch.same(sealed, ['apiUrl', 'credentialsJson', 'impersonateServiceAccount', 'projectId']);
+  });
+});
+
+describe('a token of Google that does not come', () => {
+  test('[email-t341] a token that fails, or outlasts callTimeoutMs, leaves the message unsent', async () => {
+    const email = await connected({ callTimeoutMs: 200 });
+    for (const [index, answer] of (['down', 'hang'] as const).entries()) {
+      google.next.push(answer);
+      const error = await testTool.rejectionOf(
+        email.send({
+          from: `other-${String(index)}@velo.example`,
+          to: 'ada@mail.example',
+          subject: 'Hi',
+          text: 'x',
+        }),
+      );
+      assert.ok(error instanceof BaseError);
+      testMatch.like(error.params, { recipients: { unsent: 1, unknown: 0 } });
+    }
   });
 });

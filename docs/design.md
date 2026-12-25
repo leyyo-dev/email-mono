@@ -89,6 +89,10 @@ metrics and mapped errors. Decided 2026-11-21.
    provider took it), so sending again is the caller's choice; a queue of leyyo/queue-mono, or the
    mail classes of `email-1` (`docs/todo.md` of leyyo/common-mono), is the place for it. A driver may retry what its provider
    documents as safe (an idempotency key) with `retryTool` of `@leyyo/util-retry`.
+   Since 2026-12-25 the error of `send` says whether the message was refused, surely not sent or may
+   have gone (`params.recipients`, as `@leyyo/sms`), so the caller can choose. `EmailSendJob`,
+   `EmailNotificationChannel` and `mailQueue` do not send one again that may have gone, unless its `Message-ID` is
+   the same on every try. No driver sends an idempotency key yet (Resend and SparkPost take one).
 6. **Errors of the platform go through the driver** (2026-11-21): `mapError` returns the
    package's own classes and a `DeveloperError` as they are, asks `errorClassOf` for anything
    else, an error of `HttpClient` (`HttpClientTimeoutError`, an `HttpError` of a status) included,

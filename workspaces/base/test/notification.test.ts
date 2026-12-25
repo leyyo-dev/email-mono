@@ -8,9 +8,11 @@ import {
   type NotificationDelivery,
   type NotificationRecipient,
 } from '@leyyo/entity';
-import { emails } from '@leyyo/email';
+import { testTool } from '@leyyo/core/testing';
+import { emails, EmailTimeoutError } from '@leyyo/email';
 import { EmailNotificationChannel } from '@leyyo/email/notification';
 import { EmailMemory } from '@leyyo/email/testing';
+import { FakeEmail, fakeLibraryError } from './fake.ts';
 
 class OrderShipped extends EntityNotification {
   readonly name = 'velo.shop.OrderShipped';
@@ -112,5 +114,28 @@ describe('EmailNotificationChannel', () => {
     assert.ok(delivery !== undefined);
     await assert.rejects(channel.send({ ...delivery, content: { orderId: 'o-7' } }));
     assert.equal(mail.sent.length, 0);
+  });
+
+  test('[email-t334] says whether a failed mail may have gone; with a Message-ID of its own it may be sent again', async () => {
+    const fake = FakeEmail.create('fake').configure({ from: 'noreply@velo.example' }).attach();
+    await fake.connect();
+    const channel = new EmailNotificationChannel({ connection: 'fake' });
+    const [delivery] = mailDeliveries([{ id: 'u-1', addresses: { mail: 'ada@velo.example' } }]);
+    assert.ok(delivery !== undefined);
+    const failWith = (failure: Error): Promise<unknown> => {
+      fake.native.next = failure;
+      return testTool.rejectionOf(channel.send(delivery));
+    };
+    const lost = await failWith(fakeLibraryError({ code: 'ECONNRESET' }));
+    assert.equal(channel.isUncertain(lost), true);
+    assert.equal(
+      new EmailNotificationChannel({ messageIdDomain: 'velo.example' }).isUncertain(lost),
+      false,
+    );
+    assert.equal(
+      channel.isUncertain(await failWith(fakeLibraryError({ code: 'ECONNREFUSED' }))),
+      false,
+    );
+    assert.equal(channel.isUncertain(new EmailTimeoutError({ op: 'connect' })), false);
   });
 });

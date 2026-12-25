@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.35 (2026-12-25)
+
+email: an unknown outcome is not sent again; refused recipients and time limits
+
 ## 0.1.32 (2026-12-23)
 
 a source attached after the start is opened, health-checked and closed (record-39)

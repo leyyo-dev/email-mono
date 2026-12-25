@@ -1,6 +1,15 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { config, DeveloperError, envSource, provider, registry, Sealed } from '@leyyo/core';
+import {
+  config,
+  DeveloperError,
+  envSource,
+  provider,
+  registry,
+  Sealed,
+  BaseError,
+  ServiceUnavailableError,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   EmailAuthenticationError,
@@ -25,6 +34,7 @@ import {
   type EmailAcsOptions,
 } from '@leyyo/email-acs';
 import { azureHmacSigner, parseAzureConnectionString } from '@leyyo/http-signers';
+import { azureCredentials } from '@leyyo/cloud-azure';
 import { attachFetch, useFakeApi } from './fake-api.ts';
 import { acceptedOf, acsErrorOf, connectionStringOf, isSigned, TENANT_ID } from './acs-api.ts';
 import { useFakeEntra } from './entra.ts';
@@ -415,5 +425,60 @@ describe('package', () => {
     await email.connect();
     assert.equal(email.isConnected, true);
     testMatch.like(login.options.at(-1), { managedIdentityClientId: 'mail-identity' });
+  });
+});
+
+describe('an open that finishes after it was aborted', () => {
+  test('[email-t328] its client is closed without the token of the connection opened since', async () => {
+    attachFetch();
+    const gate = Promise.withResolvers<string>();
+    const asked: { late: number; current: number } = { late: 0, current: 0 };
+    vi.spyOn(azureCredentials, 'bearerOf')
+      .mockReturnValueOnce(() => {
+        asked.late++;
+        return gate.promise;
+      })
+      .mockReturnValueOnce(() => {
+        asked.current++;
+        return Promise.resolve('current');
+      });
+    const email = EmailAcs.configure(entraOf()).attach();
+    const abort = new AbortController();
+    const opening = testTool.rejectionOf(email.connect(abort.signal));
+    await testTool.until(() => asked.late === 1);
+    abort.abort();
+    await opening;
+    await email.connect();
+    gate.resolve('late');
+    await new Promise((resolve) => setImmediate(resolve));
+    const before = asked.current;
+    await email.ping();
+    assert.deepEqual([asked.late, asked.current], [1, before + 1]);
+  });
+});
+
+describe('an Entra ID token that does not come', () => {
+  test('[email-t340] a token that fails, or outlasts callTimeoutMs, leaves the message unsent', async () => {
+    attachFetch();
+    let next = (): Promise<string> => Promise.resolve('acs-token');
+    vi.spyOn(azureCredentials, 'bearerOf').mockReturnValue(() => next());
+    const email = EmailAcs.configure({
+      endpoint: 'http://127.0.0.1:9',
+      tenantId: TENANT_ID,
+      clientId: 'client-1',
+      clientSecret: 'secret:1',
+      from: 'noreply@velo.example',
+      callTimeoutMs: 200,
+    }).attach();
+    await email.connect();
+    const down = new ServiceUnavailableError({ provider: 'azure', op: 'credentials-timeout' });
+    for (const answer of [() => Promise.reject(down), () => new Promise<string>(() => undefined)]) {
+      next = answer;
+      const error = await testTool.rejectionOf(
+        email.send({ to: 'ada@mail.example', subject: 'Hi', text: 'x' }),
+      );
+      assert.ok(error instanceof BaseError);
+      testMatch.like(error.params, { recipients: { unsent: 1, unknown: 0 } });
+    }
   });
 });

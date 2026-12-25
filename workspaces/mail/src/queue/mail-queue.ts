@@ -1,5 +1,12 @@
 import { testResets } from '@leyyo/core';
-import { emails, type EmailAttachment, type EmailMessage, type EmailSent } from '@leyyo/email';
+import {
+  emails,
+  EmailUncertainSendError,
+  sendOutcome,
+  type EmailAttachment,
+  type EmailMessage,
+  type EmailSent,
+} from '@leyyo/email';
 import {
   QUEUE_DEFAULT_NAME,
   queues,
@@ -69,14 +76,19 @@ export interface MailQueue {
   add<D extends object>(mail: Mail<D>, input?: MailQueueAddInput): Promise<string>;
   /**
    * Starts the worker of the queue in this process: every job is sent through the e-mail
-   * connection of its name. A mail the connection refuses fails the try, and the queue tries it
-   * again while its tries are left; delivery is at least once, as for every job.
+   * connection of its name. A mail that was surely not sent fails the try, and the queue tries it
+   * again while its tries are left; one that is refused, or that may have gone, fails its job at
+   * once (see `sendJob`). Only a pod that dies after the send and before the job ends sends twice.
    * @throws {DeveloperError} Those of `process` of `@leyyo/queue`.
    */
   process(options?: MailQueueProcessOptions): Promise<Processor>;
   /**
    * Sends one queued mail now: what the worker of `process` does with each job, for a worker of
    * the application's own (`@OnJob`) or a job pushed by a platform.
+   * A mail that may have gone is not to be sent again: its error is a 422, which ends the tries of
+   * a job, unless the message has a `messageId` of its own: every try then carries the same one, so
+   * the receiver drops the copy.
+   * @throws {EmailUncertainSendError} when the mail may have gone.
    * @throws {EmailInvalidError} and the other errors of `EmailBase.send`.
    */
   sendJob(data: MailJobData): Promise<EmailSent>;
@@ -120,10 +132,22 @@ class MailQueueImpl implements MailQueue {
 
   async sendJob(data: MailJobData): Promise<EmailSent> {
     const attachments = (data.attachments ?? []).map((i) => this._restore(i));
-    return await emails.get(data.connection).send({
-      ...data.message,
-      ...(attachments.length === 0 ? {} : { attachments }),
-    });
+    const email = emails.get(data.connection);
+    try {
+      return await email.send({
+        ...data.message,
+        ...(attachments.length === 0 ? {} : { attachments }),
+      });
+    } catch (e) {
+      if (data.message.messageId !== undefined || !sendOutcome.isUncertain(e)) {
+        throw e;
+      }
+      throw EmailUncertainSendError.from(e, {
+        connection: email.name,
+        driver: email.tech,
+        op: 'send',
+      });
+    }
   }
 
   $testReset(): void {

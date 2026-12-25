@@ -30,9 +30,10 @@ import { EmailSesConfig, type EmailSesOptions } from './config/ses.config.ts';
 
 /**
  * The library's own options of `.native(...)`: the SDK's client config (`credentials` as a
- * provider, `logger`, `useFipsEndpoint`, ...). The region, the endpoint, the credentials of the
- * options (`@leyyo/cloud-aws`), the attempts and the request handler are the driver's; given here, they are overridden
- * and the start warns.
+ * provider, `logger`, `useFipsEndpoint`, ...). The endpoint, the
+ * attempts (`maxAttempts`, `retryStrategy`) and the request handler are the driver's, and the
+ * region and the credentials (`@leyyo/cloud-aws`) the options' when they give them; given here,
+ * they are overridden and the open warns.
  */
 export type EmailSesNative = SESv2ClientConfig;
 
@@ -47,8 +48,8 @@ export class EmailSesSetup extends EmailSetup<
 /** How long connecting may take when the options give no `connectTimeoutMs`. */
 const CONNECT_TIMEOUT_MS = 10_000;
 
-/** The keys of `.native(...)` the driver sets. */
-const OWNED: readonly string[] = ['region', 'endpoint', 'maxAttempts', 'requestHandler'];
+/** The keys of `.native(...)` that never count; the region and the credentials do without the option. */
+const OWNED: readonly string[] = ['endpoint', 'maxAttempts', 'retryStrategy', 'requestHandler'];
 
 /** The error names of SES and of AWS (`name` of the SDK's error) and their classes. */
 const NAMES: Readonly<Record<string, EmailErrorClass>> = {
@@ -142,14 +143,23 @@ export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOp
     const options = this.resolved();
     const { region, endpoint } = options;
     const credentials = awsCredentials.sdkProviderOf(options);
-    this.warnOwned(this._options, credentials === undefined ? OWNED : [...OWNED, 'credentials']);
+    this.warnOwned(this._options, [
+      ...OWNED,
+      ...(region === undefined ? [] : ['region']),
+      ...(credentials === undefined ? [] : ['credentials']),
+    ]);
+    const own = { ...this._options };
+    // The transport policy checks only the endpoint of the options.
+    delete own.endpoint;
+    // It would win over `maxAttempts`, and a send that failed may have been delivered.
+    delete own.retryStrategy;
     const connectMs = options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
     const callMs = options.callTimeoutMs ?? EMAIL_CALL_TIMEOUT_MS;
     this._configurationSet = options.configurationSetName;
     // Loaded on the first open: an application whose connection never opens never loads the SDK.
     const sdk = (this._sdk ??= await import('@aws-sdk/client-sesv2'));
     return new sdk.SESv2Client({
-      ...this._options,
+      ...own,
       ...(region === undefined ? {} : { region }),
       ...(endpoint === undefined ? {} : { endpoint }),
       ...(credentials === undefined ? {} : { credentials }),
@@ -173,6 +183,9 @@ export class EmailSes extends EmailBase<SESv2Client, EmailSesOptions, EmailSesOp
     signal: AbortSignal,
   ): Promise<EmailSent> {
     const { SendEmailCommand } = this._loaded();
+    // The SDK reads them once for all sends at a time: each one waits for them itself, so it is
+    // told of its own time and the message is `unsent` until they are there.
+    await this.preparing(() => native.config.credentials());
     const answer = await native.send(new SendEmailCommand(this._inputOf(wire)), {
       abortSignal: signal,
     });

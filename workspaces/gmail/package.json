@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-gmail",
-  "version": "0.1.22",
+  "version": "0.1.23",
   "description": "The Google Workspace driver of the Leyyo e-mail senders: messages.send of the Gmail API with a service account and domain-wide delegation, through HttpClient of @leyyo/http, without the Google SDK",
   "keywords": [
     "leyyo",
@@ -59,13 +59,13 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/cloud-gcp": "^0.1.1",
+    "@leyyo/cloud-gcp": "^0.1.12",
     "@leyyo/core": "^2.0.144",
-    "@leyyo/email": "^0.1.22",
+    "@leyyo/email": "^0.1.35",
     "@leyyo/http": "^2.0.46"
   },
   "devDependencies": {
-    "@leyyo/cloud-gcp": "^0.1.1",
+    "@leyyo/cloud-gcp": "^0.1.12",
     "@leyyo/core": "^2.0.144",
     "@leyyo/email": "*",
     "@leyyo/email-testing": "*",

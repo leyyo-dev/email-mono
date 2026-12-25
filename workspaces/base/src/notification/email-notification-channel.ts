@@ -3,6 +3,7 @@ import type { NotificationChannel, NotificationDelivery } from '@leyyo/entity';
 import type { EmailMessage, EmailRecipient, EmailTemplate } from '../message.ts';
 import { EMAIL_DEFAULT_NAME } from '../base.ts';
 import { emails } from '../pool.ts';
+import { sendOutcome } from '../send-outcome.ts';
 
 const log = logger.named('leyyo.email.EmailNotificationChannel');
 
@@ -24,7 +25,8 @@ export interface EmailNotificationChannelOptions {
   /**
    * The domain of the `Message-ID` made from the delivery's id (`<id@domain>`), so a delivery the
    * outbox hands over twice is the same message for the receiver. Only for drivers that take a
-   * `messageId` (`smtp`, `gmail`, `oracle`); the others refuse it, so it is off by default.
+   * `messageId` (`smtp`, `gmail`, `oracle`); the others refuse it, so it is off by default. With
+   * it a mail that may have gone is sent again; without it, it is not (`isUncertain`).
    */
   readonly messageIdDomain?: string;
 }
@@ -66,6 +68,15 @@ export class EmailNotificationChannel implements NotificationChannel {
     await emails
       .get(this._options.connection ?? EMAIL_DEFAULT_NAME)
       .send(this._messageOf(delivery, address));
+  }
+
+  /**
+   * Whether a mail whose `send` failed may have gone (a timeout, a connection that broke, a 5xx),
+   * so the notifier does not send it again. Never with `messageIdDomain`: the copy has the same
+   * `Message-ID`, so the receiver drops it.
+   */
+  isUncertain(error: unknown): boolean {
+    return this._options.messageIdDomain === undefined && sendOutcome.isUncertain(error);
   }
 
   /** The message of a delivery: its address and the mail fields of its content. */

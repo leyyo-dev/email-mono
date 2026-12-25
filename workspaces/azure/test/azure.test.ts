@@ -1,6 +1,15 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { config, DeveloperError, envSource, provider, registry, Sealed } from '@leyyo/core';
+import {
+  config,
+  DeveloperError,
+  envSource,
+  provider,
+  registry,
+  Sealed,
+  BaseError,
+  ServiceUnavailableError,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   EmailAuthenticationError,
@@ -23,6 +32,7 @@ import {
   EmailAzureConfig,
   type EmailAzureOptions,
 } from '@leyyo/email-azure';
+import { azureCredentials } from '@leyyo/cloud-azure';
 import { attachFetch, useFakeApi } from './fake-api.ts';
 import { graphErrorOf, sentOf, TENANT_ID } from './azure-api.ts';
 import { useFakeEntra } from './entra.ts';
@@ -339,5 +349,49 @@ describe('package', () => {
       authorityHost: 'https://login.microsoftonline.us',
     });
     assert.equal(login.options.at(-1)?.clientSecret, undefined);
+  });
+});
+
+describe('an open that finishes after it was aborted', () => {
+  test('[email-t327] its client is closed without the token of the connection opened since', async () => {
+    attachFetch();
+    const gate = Promise.withResolvers<string>();
+    const asked: { late: number; current: number } = { late: 0, current: 0 };
+    vi.spyOn(azureCredentials, 'bearerOf')
+      .mockReturnValueOnce(() => {
+        asked.late++;
+        return gate.promise;
+      })
+      .mockReturnValueOnce(() => {
+        asked.current++;
+        return Promise.resolve('current');
+      });
+    const email = EmailAzure.configure(optionsOf()).attach();
+    const abort = new AbortController();
+    const opening = testTool.rejectionOf(email.connect(abort.signal));
+    await testTool.until(() => asked.late === 1);
+    abort.abort();
+    await opening;
+    await email.connect();
+    gate.resolve('late');
+    await new Promise((resolve) => setImmediate(resolve));
+    const before = asked.current;
+    await email.ping();
+    assert.deepEqual([asked.late, asked.current], [1, before + 1]);
+  });
+});
+
+describe('an Entra ID token that does not come', () => {
+  test('[email-t339] a token that fails, or outlasts callTimeoutMs, leaves the message unsent', async () => {
+    let next = (): Promise<string> => Promise.resolve('graph-token');
+    vi.spyOn(azureCredentials, 'bearerOf').mockReturnValue(() => next());
+    const email = await connected({ callTimeoutMs: 200 });
+    const down = new ServiceUnavailableError({ provider: 'azure', op: 'credentials-timeout' });
+    for (const answer of [() => Promise.reject(down), () => new Promise<string>(() => undefined)]) {
+      next = answer;
+      const error = await testTool.rejectionOf(email.send(MESSAGE));
+      assert.ok(error instanceof BaseError);
+      testMatch.like(error.params, { recipients: { unsent: 4, unknown: 0 } });
+    }
   });
 });

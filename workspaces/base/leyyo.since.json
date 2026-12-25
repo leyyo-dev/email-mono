@@ -13,5 +13,6 @@
   "leyyo.email.EmailSendJob.findSkipReason": "2.0.0",
   "leyyo.email.EmailSendJob.run": "2.0.0",
   "leyyo.email.EmailTimeoutError": "2.0.0",
-  "leyyo.email.EmailUnavailableError": "2.0.0"
+  "leyyo.email.EmailUnavailableError": "2.0.0",
+  "leyyo.email.EmailUncertainSendError": "2.0.0"
 }

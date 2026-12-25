@@ -1,6 +1,8 @@
 import {
   BaseError,
   config,
+  createError,
+  type ErrorClass,
   type ConnectionDirection,
   type Connection,
   connections,
@@ -15,6 +17,7 @@ import {
   type HookSet,
   type SourceSettings,
 } from '@leyyo/core';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { EmailConfig } from './config/email.config.ts';
 import type { EmailConnectionScope } from './email-connection-scope.ts';
 import { EmailAuthenticationError } from './email-authentication.error.ts';
@@ -74,6 +77,37 @@ const STATUSES: Readonly<Record<number, EmailErrorClass>> = {
   503: EmailUnavailableError,
   504: EmailTimeoutError,
 };
+
+/**
+ * The network codes a connection that broke after it was made has: the request, or a part of it,
+ * may have reached the provider. A connect that never succeeded may have them too
+ * (`_isNeverConnected`); the other codes (`ECONNREFUSED`, `ENOTFOUND`, ...) are only of one.
+ */
+const MAYBE_SENT: ReadonlySet<string> = new Set([
+  'ECONNRESET',
+  'ECONNABORTED',
+  'EPIPE',
+  'ETIMEDOUT',
+  'UND_ERR_SOCKET',
+]);
+
+/** The send of one message, while it runs. */
+interface SendCall {
+  /** Aborts at the end of `callTimeoutMs`; missing until the driver got the message. */
+  signal?: AbortSignal;
+  /** How much work before the message runs now (`preparing`); above 0 the message has not left. */
+  preparations: number;
+  /** Whether it had not left when `signal` aborted. */
+  hasNotLeft?: boolean;
+  /** Reads which recipients were told apart from the others (`tellRecipients`). */
+  told?: (() => EmailToldRecipients) | undefined;
+}
+
+/** How many recipients of a running send the provider already refused, or surely will not get it. */
+export interface EmailToldRecipients {
+  readonly refused: number;
+  readonly unsent: number;
+}
 
 /** The name of an e-mail connection created without one. */
 export const EMAIL_DEFAULT_NAME = 'main';
@@ -236,6 +270,12 @@ export abstract class EmailBase<
   private _native: N | undefined;
   /** The connect on its way: a second `connect` joins it, `close` waits for it. */
   private _emailConnecting: Promise<void> | undefined;
+  /** The errors of messages that were surely not sent (`unsent`). */
+  private readonly _unsent = new WeakSet<object>();
+  /** The errors whose params say what became of one send. */
+  private readonly _toldErrors = new WeakSet<object>();
+  /** The send that is running, for `preparing`. */
+  private readonly _sendCall = new AsyncLocalStorage<SendCall>();
   /** When the connection opened, epoch milliseconds, for the `closed` hook. */
   private _emailOpenedAt = 0;
 
@@ -363,6 +403,11 @@ export abstract class EmailBase<
    * {EmailUnavailableError} when the connection is not open or down; the other error classes,
    * mapped from the library's error. A connection not open yet opens here (its first send);
    * concurrent first sends share one open.
+   *
+   * An error of a checked message says what became of it in `params.recipients`, the counts of its
+   * recipients, as `@leyyo/sms` does: `refused` (the provider refused the message), `unsent`
+   * (surely not sent: a refusal of the credentials or a limit, a connection never made) or
+   * `unknown` (it may have gone: a timeout, a connection that broke, a 5xx).
    */
   send(message: EmailMessage): Promise<EmailSent> {
     return this._measure(async (connection) => {
@@ -375,10 +420,22 @@ export abstract class EmailBase<
           field: 'message-id',
         });
       }
-      // Checked first: a wrong message never opens the connection.
-      await this._ensureOpen(connection);
-      const native = this.getOpenNative('send');
-      return this._within('send', (signal) => this.deliver(native, wire, signal));
+      const call: SendCall = { preparations: 0 };
+      try {
+        // Checked first: a wrong message never opens the connection.
+        await this._ensureOpen(connection);
+        const native = this.getOpenNative('send');
+        return await this._within('send', (signal) => {
+          call.signal = signal;
+          // Read as the time runs out: the work before the message ends with it.
+          signal.addEventListener('abort', () => {
+            call.hasNotLeft = call.preparations > 0;
+          });
+          return this._sendCall.run(call, () => this.deliver(native, wire, signal));
+        });
+      } catch (e) {
+        throw this._withOutcome(e, wire.recipients.length, call);
+      }
     });
   }
 
@@ -388,15 +445,18 @@ export abstract class EmailBase<
    * waits for that one. The driver loads its library here.
    * @throws {DeveloperError} `leyyo.email.wrong-from` for a `from` of the options that is no
    * mailbox; {EmailUnavailableError} and the other error classes, mapped from the library's error.
+   * @param signal aborts the open (the deadline of a shared first open, `CONNECTIONS_OPEN_TIMEOUT_MS`
+   * of `@leyyo/core`): it fails at once, so the next call opens again, and a client that opens
+   * anyway is closed.
    */
-  async connect(): Promise<void> {
+  async connect(signal?: AbortSignal): Promise<void> {
     if (this._native !== undefined) {
       return;
     }
     // A missing or wrong config is the config's error, never one of the provider.
     this._sender();
     // One open at a time: concurrent calls share it, so the driver never opens two clients.
-    const connecting = (this._emailConnecting ??= this._emailConnect());
+    const connecting = (this._emailConnecting ??= this._emailConnect(signal));
     try {
       await connecting;
     } finally {
@@ -553,6 +613,68 @@ export abstract class EmailBase<
     return values as unknown as O;
   }
 
+  /**
+   * A token provider whose token is read as work before the message (`preparing`). What the client
+   * tells it reaches the one it wraps: the time limit of the call, and with `refuse` a token the
+   * service refused; without a `refuse` of the wrapped one there is none, so no client calls it.
+   */
+  protected preparedToken<T extends string | undefined>(
+    provide: () => T | Promise<T>,
+  ): () => Promise<T> {
+    const read: (...given: unknown[]) => T | Promise<T> = provide;
+    const prepared = (...given: unknown[]): Promise<T> => this.preparing(() => read(...given));
+    const { refuse } = provide as { readonly refuse?: unknown };
+    return typeof refuse === 'function'
+      ? Object.assign(prepared, {
+          refuse: (token: string): void => {
+            Reflect.apply(refuse, provide, [token]);
+          },
+        })
+      : prepared;
+  }
+
+  /**
+   * Runs work a send needs before its message leaves (reading an access token, waiting for a
+   * connection). When it fails, the message was surely not sent, whatever the error says. The same
+   * when `callTimeoutMs` runs out while it runs: the send then ends here, and nothing goes.
+   */
+  protected async preparing<T>(work: () => T | Promise<T>): Promise<T> {
+    const call = this._sendCall.getStore();
+    if (call !== undefined) {
+      call.preparations++;
+    }
+    try {
+      const prepared = await work();
+      call?.signal?.throwIfAborted();
+      return prepared;
+    } catch (e) {
+      throw this.unsent(e);
+    } finally {
+      if (call !== undefined) {
+        call.preparations--;
+      }
+    }
+  }
+
+  /**
+   * Gives a reader of the recipients whose outcome is known apart from the rest (each one is
+   * answered by itself in SMTP); it is read when the send fails, also at the end of its time.
+   */
+  protected tellRecipients(read: () => EmailToldRecipients): void {
+    const call = this._sendCall.getStore();
+    if (call !== undefined) {
+      call.told = read;
+    }
+  }
+
+  /** Marks an error a driver knows to be of a message that was surely not sent; gives it back. */
+  protected unsent(e: unknown): unknown {
+    if (typeof e === 'object' && e !== null) {
+      this._unsent.add(e);
+    }
+    return e;
+  }
+
   /** Whether `code` is one of Node's codes for a server that cannot be reached (`networkErrors`). */
   protected isNetworkCode(code: unknown): boolean {
     return typeof code === 'string' && networkErrors.codes.has(code);
@@ -677,10 +799,54 @@ export abstract class EmailBase<
     return undefined;
   }
 
-  /** Opens the client and reports it; the work of one `connect`, however many wait for it. */
-  private async _emailConnect(): Promise<void> {
+  /**
+   * Opens the client, or fails as soon as `signal` aborts; a client that still opens after that is
+   * closed when it arrives.
+   */
+  private async _openWithin(signal: AbortSignal | undefined): Promise<N> {
+    if (signal === undefined) {
+      return this.open();
+    }
+    const params = { connection: this.name, driver: this.tech, op: 'connect', reason: 'aborted' };
+    if (signal.aborted) {
+      throw new EmailUnavailableError(params);
+    }
+    const aborted = Promise.withResolvers<never>();
+    const state = { isAborted: false };
+    const onAbort = (): void => {
+      state.isAborted = true;
+      aborted.reject(new EmailUnavailableError(params));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    const opening = (async () => this.open())();
     try {
-      this._native = await this.open();
+      return await Promise.race([opening, aborted.promise]);
+    } catch (e) {
+      if (state.isAborted) {
+        // An open that fails late opened nothing; a client that fails to close is logged.
+        void opening.then(
+          (late) =>
+            Promise.resolve()
+              .then(() => this.disconnect(late))
+              .catch((f: unknown) => {
+                log.warn('a client that opened after its open was aborted failed to close', f, {
+                  connection: this.name,
+                  driver: this.tech,
+                });
+              }),
+          () => undefined,
+        );
+      }
+      throw e;
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+    }
+  }
+
+  /** Opens the client and reports it; the work of one `connect`, however many wait for it. */
+  private async _emailConnect(signal: AbortSignal | undefined): Promise<void> {
+    try {
+      this._native = await this._openWithin(signal);
     } catch (e) {
       throw this.mapError(e, 'connect');
     }
@@ -884,6 +1050,110 @@ export abstract class EmailBase<
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /** The error of a send, mapped, with what became of its message in `params.recipients`. */
+  private _withOutcome(e: unknown, count: number, call: SendCall): BaseError {
+    const mapped = this.mapError(e, 'send');
+    if (mapped instanceof DeveloperError) {
+      return mapped;
+    }
+    const hasNotLeft =
+      call.signal === undefined || call.hasNotLeft === true || call.preparations > 0;
+    const outcome = hasNotLeft || this._isMarked(e, 0) ? 'unsent' : this._stateOf(mapped, e);
+    const { refused, unsent } = call.told?.() ?? { refused: 0, unsent: 0 };
+    const recipients = { accepted: 0, refused, unknown: 0, unsent };
+    recipients[outcome] += Math.max(0, count - refused - unsent);
+    const own = this._ownOf(mapped);
+    own.params = { ...own.params, recipients };
+    return own;
+  }
+
+  /**
+   * An error only this send has: several may fail with one (the open they waited for), and each
+   * says what became of its own recipients. The first keeps it, the others get a copy caused by it.
+   */
+  private _ownOf(e: BaseError): BaseError {
+    const own = this._toldErrors.has(e)
+      ? createError(e.constructor as ErrorClass, e.message, e.params)
+      : e;
+    if (own !== e) {
+      own.$causes = [e, ...e.$causes];
+    }
+    this._toldErrors.add(own);
+    return own;
+  }
+
+  /**
+   * What became of a message whose call failed: the provider refused it, or refused the call (a
+   * limit, the credentials), or the connection was never made. A timeout, a connection broken once
+   * made, a 5xx or anything else may have sent it.
+   */
+  private _stateOf(e: BaseError, raw: unknown): 'refused' | 'unsent' | 'unknown' {
+    if (e instanceof EmailRejectedError) {
+      return 'refused';
+    }
+    if (
+      e instanceof EmailInvalidError ||
+      e instanceof EmailQuotaError ||
+      e instanceof EmailAuthenticationError
+    ) {
+      return 'unsent';
+    }
+    const isNetwork = e instanceof EmailUnavailableError || e instanceof EmailTimeoutError;
+    return isNetwork && this._isNeverConnected(raw, 0) === true ? 'unsent' : 'unknown';
+  }
+
+  /** Whether an error, or one of its causes, was marked by `unsent`. */
+  private _isMarked(e: unknown, depth: number): boolean {
+    if (typeof e !== 'object' || e === null || depth > 5) {
+      return false;
+    }
+    return (
+      this._unsent.has(e) ||
+      (e instanceof BaseError && e.$causes.some((c) => this._isMarked(c, depth + 1)))
+    );
+  }
+
+  /**
+   * Whether a network error, or the one that caused it, is of a connection that was never made;
+   * `undefined` when there is none. Whatever does not prove it may have sent the message.
+   */
+  private _isNeverConnected(e: unknown, depth: number): boolean | undefined {
+    if (typeof e !== 'object' || e === null || depth > 5) {
+      return undefined;
+    }
+    const { code, cause, errors } = e as { code?: unknown; cause?: unknown; errors?: unknown };
+    // A connect that tried several addresses: every one of them has to have failed.
+    if (Array.isArray(errors) && errors.length > 0) {
+      return errors.every((i) => this._isNeverConnected(i, depth + 1) === true);
+    }
+    const isOwn = typeof code === 'string' && networkErrors.codes.has(code);
+    if (isOwn && (!MAYBE_SENT.has(code) || this._isConnecting(e, code))) {
+      return true;
+    }
+    for (const inner of e instanceof BaseError ? e.$causes : [cause]) {
+      // A library's error that took the code over from its cause.
+      const isSame = !isOwn || (inner as { code?: unknown } | undefined)?.code === code;
+      const found = isSame ? this._isNeverConnected(inner, depth + 1) : undefined;
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    return isOwn ? false : undefined;
+  }
+
+  /**
+   * Whether Node.js says the connection broke while it was made: the `connect` call, or a TLS
+   * handshake the server closed. Of the latter `node:tls` gives the address it was connecting to
+   * (`host`, `port`, `localAddress`) and no `syscall`; a reset in it is a `read ECONNRESET` like
+   * any later one, so it is not told.
+   */
+  private _isConnecting(e: object, code: string): boolean {
+    if ('syscall' in e) {
+      return e.syscall === 'connect';
+    }
+    return code === 'ECONNRESET' && 'host' in e && 'port' in e && 'localAddress' in e;
   }
 
   /** The outcome label of a failed send. */

@@ -7,6 +7,7 @@ export {
   EmailBase,
   type EmailBaseLeyyo,
   type EmailErrorClass,
+  type EmailToldRecipients,
   type EmailOptions,
   type EmailSettings,
   type EmailTransport,
@@ -20,6 +21,7 @@ export { EmailQuotaError } from './email-quota.error.ts';
 export { EmailRejectedError } from './email-rejected.error.ts';
 export { EmailTimeoutError } from './email-timeout.error.ts';
 export { EmailUnavailableError } from './email-unavailable.error.ts';
+export { EmailUncertainSendError } from './email-uncertain-send.error.ts';
 export type {
   EmailAddress,
   EmailAttachment,
@@ -39,4 +41,5 @@ export type { EmailHook } from './hooks.ts';
 export { InjectEmail } from './inject.ts';
 export { emailMetrics, type EmailMetrics, type EmailOutcome } from './metrics.ts';
 export { emails, type EmailBaseClass, type EmailPool } from './pool.ts';
+export { sendOutcome, type SendOutcome } from './send-outcome.ts';
 export { EmailSetup, type EmailFactory, type EmailSetupLeyyo } from './setup.ts';

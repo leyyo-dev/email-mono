@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-tencent",
-  "version": "0.1.20",
+  "version": "0.1.21",
   "description": "The Tencent Cloud SES driver of the Leyyo e-mail senders: SendEmail of its API 3.0 through HttpClient of @leyyo/http, signed with TC3-HMAC-SHA256 by @leyyo/http-signers, without the SDK",
   "keywords": [
     "leyyo",
@@ -60,7 +60,7 @@
   },
   "peerDependencies": {
     "@leyyo/core": "^2.0.144",
-    "@leyyo/email": "^0.1.22",
+    "@leyyo/email": "^0.1.35",
     "@leyyo/http": "^2.0.46",
     "@leyyo/http-signers": "^0.1.0"
   },

@@ -3,6 +3,8 @@ import { BaseDelayedJob, DelayedJob, type DelayedJobContext } from '@leyyo/delay
 import type { RecordTie, SkipWhen } from '@leyyo/delayed-entity';
 import type { EmailAttachment, EmailMessage } from '../message.ts';
 import { emails } from '../pool.ts';
+import { sendOutcome } from '../send-outcome.ts';
+import { EmailUncertainSendError } from '../email-uncertain-send.error.ts';
 
 /** An attachment as JSON keeps it: text as it is, bytes in base64. */
 export interface StoredAttachment {
@@ -27,8 +29,9 @@ export interface EmailSendData {
 
 /**
  * Sends a scheduled mail through the connection of its name, whatever driver is attached to it
- * when the job runs (`emailSchedule.send`). Delivery is at least once: a pod that dies after the
- * send and before the job is removed sends it again.
+ * when the job runs (`emailSchedule.send`). A mail that may have gone is never sent again by
+ * itself (see `run`); only a pod that dies after the send and before the job is removed sends it
+ * again.
  */
 @Fqn('leyyo.email.EmailSendJob')
 @DelayedJob()
@@ -48,7 +51,12 @@ export class EmailSendJob extends BaseDelayedJob<EmailSendData> {
     });
   }
 
-  /** Sends the mail now; a refused mail fails the try (a 4xx parks the job at once). */
+  /**
+   * Sends the mail now; a refused mail fails the try (a 4xx parks the job at once), and one that
+   * was surely not sent is tried again. One that may have gone is parked at once, unless it has a
+   * `messageId` of its own: every try then carries the same one, so the receiver drops the copy.
+   * @throws {EmailUncertainSendError} when the mail may have gone.
+   */
   override async run(ctx: DelayedJobContext<EmailSendData>): Promise<void> {
     const attachments = (ctx.data.attachments ?? []).map((i): EmailAttachment => ({
       filename: i.filename,
@@ -56,9 +64,21 @@ export class EmailSendJob extends BaseDelayedJob<EmailSendData> {
       ...(i.contentType === undefined ? {} : { contentType: i.contentType }),
       ...(i.contentId === undefined ? {} : { contentId: i.contentId }),
     }));
-    await emails.get(ctx.data.connection).send({
-      ...ctx.data.message,
-      ...(attachments.length === 0 ? {} : { attachments }),
-    });
+    const email = emails.get(ctx.data.connection);
+    try {
+      await email.send({
+        ...ctx.data.message,
+        ...(attachments.length === 0 ? {} : { attachments }),
+      });
+    } catch (e) {
+      if (ctx.data.message.messageId !== undefined || !sendOutcome.isUncertain(e)) {
+        throw e;
+      }
+      throw EmailUncertainSendError.from(e, {
+        connection: email.name,
+        driver: email.tech,
+        op: 'send',
+      });
+    }
   }
 }

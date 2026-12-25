@@ -1,6 +1,8 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { errorTexts, ServiceUnavailableError } from '@leyyo/core';
+import { createServer, type AddressInfo, type Socket } from 'node:net';
+import { connect as connectTls } from 'node:tls';
+import { errorTexts, ServiceUnavailableError, BaseError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   EMAIL_CALL_TIMEOUT_MS,
@@ -111,6 +113,145 @@ describe('errors of the library', () => {
       assert.equal(errorTexts.localize(error), json.message, cls.name);
       assert.equal(error.params['driver'], 'fake', cls.name);
     }
+  });
+});
+
+describe('what became of a failed message', () => {
+  test('[email-t330] says whether it was refused, surely not sent, or may have gone', async () => {
+    const email = FakeEmail.create().configure({ callTimeoutMs: 50 }).attach();
+    await email.connect();
+    const cases: [Error, 'refused' | 'unknown' | 'unsent'][] = [
+      [fakeLibraryError({ status: 422 }), 'refused'],
+      [fakeLibraryError({ status: 401 }), 'unsent'],
+      [fakeLibraryError({ status: 429 }), 'unsent'],
+      [fakeLibraryError({ code: 'ECONNREFUSED' }), 'unsent'],
+      [fakeLibraryError({ code: 'ENOTFOUND' }), 'unsent'],
+      [fakeLibraryError({ code: 'ECONNRESET' }), 'unknown'],
+      [fakeLibraryError({ code: 'EPIPE' }), 'unknown'],
+      [fakeLibraryError({ status: 500 }), 'unknown'],
+      [fakeLibraryError({ status: 503 }), 'unknown'],
+      [fakeLibraryError({ status: 504 }), 'unknown'],
+    ];
+    const none = { accepted: 0, refused: 0, unknown: 0, unsent: 0 };
+    for (const [failure, outcome] of cases) {
+      email.native.next = failure;
+      const e = await testTool.rejectionOf(email.send(MESSAGE));
+      assert.ok(e instanceof BaseError);
+      const count = Number((e.params['recipients'] as Record<string, number>)[outcome]);
+      assert.ok(count > 0, `${JSON.stringify(failure)}: ${JSON.stringify(e.params)}`);
+      assert.deepEqual(e.params['recipients'], { ...none, [outcome]: count });
+    }
+    email.native.gate = new Promise(() => undefined);
+    const late = await testTool.rejectionOf(email.send(MESSAGE));
+    assert.ok(late instanceof EmailTimeoutError);
+    testMatch.like(late.params, { recipients: { unsent: 0 } });
+  });
+
+  test('[email-t331] a client that does not open leaves the message unsent, also when it took too long', async () => {
+    const email = FakeEmail.create().configure({}).attach();
+    for (const failure of [
+      fakeLibraryError({ status: 500 }),
+      new EmailTimeoutError({ connection: 'main', op: 'connect' }),
+    ]) {
+      email.failOpen = failure;
+      const e = await testTool.rejectionOf(email.send(MESSAGE));
+      assert.ok(e instanceof BaseError);
+      testMatch.like(e.params, { recipients: { unknown: 0 } });
+    }
+  });
+});
+
+describe('what became of a message whose connection failed', () => {
+  const stateOf = async (email: FakeEmail, failure: Error): Promise<unknown> => {
+    email.native.next = failure;
+    const e = await testTool.rejectionOf(email.send(MESSAGE));
+    assert.ok(e instanceof BaseError);
+    const counts = e.params['recipients'] as Readonly<Record<string, number>>;
+    return Object.keys(counts).find((k) => Number(counts[k]) > 0);
+  };
+  const refusal = (code: string, syscall?: string): Error =>
+    Object.assign(new Error(code), { code, ...(syscall === undefined ? {} : { syscall }) });
+
+  test('[email-t344] a connect that never succeeded leaves the message unsent, whatever its code; one address that may have connected does not', async () => {
+    const email = FakeEmail.create().configure({}).attach();
+    await email.connect();
+    const all = (...errors: Error[]): Error =>
+      Object.assign(new AggregateError(errors), { code: 'ETIMEDOUT' });
+    const timedOut = refusal('ETIMEDOUT', 'connect');
+    const cases: [Error, 'unknown' | 'unsent'][] = [
+      [timedOut, 'unsent'],
+      [refusal('ECONNRESET', 'connect'), 'unsent'],
+      [all(timedOut, refusal('ECONNREFUSED', 'connect')), 'unsent'],
+      [
+        Object.assign(new Error('failed', { cause: all(timedOut) }), { code: 'ETIMEDOUT' }),
+        'unsent',
+      ],
+      [refusal('ETIMEDOUT'), 'unknown'],
+      [refusal('ETIMEDOUT', 'read'), 'unknown'],
+      [refusal('ECONNRESET', 'read'), 'unknown'],
+      [refusal('EPIPE', 'write'), 'unknown'],
+      [all(timedOut, refusal('ECONNRESET', 'read')), 'unknown'],
+      [all(timedOut, new Error('no code')), 'unknown'],
+      [Object.assign(new Error('failed', { cause: timedOut }), { code: 'ECONNRESET' }), 'unknown'],
+    ];
+    for (const [index, [failure, state]] of cases.entries()) {
+      assert.equal(await stateOf(email, failure), state, `case ${String(index)}`);
+    }
+  });
+
+  test('[email-t345] a TLS handshake the server cut leaves the message unsent; a reset, which may come later too, does not', async () => {
+    const cutBy = async (cut: (socket: Socket) => void): Promise<Error> => {
+      const server = createServer((socket) => {
+        socket.on('error', () => undefined);
+        socket.once('data', () => {
+          cut(socket);
+        });
+      });
+      await new Promise<void>((resolve) => {
+        server.listen(0, '127.0.0.1', resolve);
+      });
+      const { port } = server.address() as AddressInfo;
+      const error = await new Promise<Error>((resolve) => {
+        connectTls({ host: '127.0.0.1', port }).once('error', resolve);
+      });
+      server.close();
+      return error;
+    };
+    const email = FakeEmail.create().configure({}).attach();
+    await email.connect();
+    assert.equal(await stateOf(email, await cutBy((s) => s.end())), 'unsent');
+    assert.equal(await stateOf(email, await cutBy((s) => s.resetAndDestroy())), 'unknown');
+    // What `node:http` says of a connection cut after the request went.
+    assert.equal(await stateOf(email, refusal('ECONNRESET')), 'unknown');
+  });
+
+  test('[email-t346] sends that fail with one error are each told of their own recipients', async () => {
+    const email = FakeEmail.create().configure({}).attach();
+    const three = { ...MESSAGE, to: ['a@velo.example', 'b@velo.example', 'c@velo.example'] };
+    const shared = new EmailUnavailableError({ connection: 'main', op: 'connect' });
+    email.failOpen = shared;
+    const errors = await Promise.all(
+      [MESSAGE, three, MESSAGE].map((m) => testTool.rejectionOf(email.send(m))),
+    );
+    email.failOpen = undefined;
+    await email.connect();
+    for (const message of [MESSAGE, three]) {
+      email.native.next = shared;
+      errors.push(await testTool.rejectionOf(email.send(message)));
+    }
+    assert.equal(new Set(errors).size, 5);
+    const counts = errors.map((e) => {
+      assert.ok(e instanceof EmailUnavailableError);
+      const { unknown, unsent } = e.params['recipients'] as Record<string, number>;
+      return [unknown, unsent];
+    });
+    assert.deepEqual(counts, [
+      [0, 1],
+      [0, 3],
+      [0, 1],
+      [1, 0],
+      [3, 0],
+    ]);
   });
 });
 

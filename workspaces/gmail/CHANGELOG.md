@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.23 (2026-12-25)
+
+email: an unknown outcome is not sent again; refused recipients and time limits
+
 ## 0.1.22 (2026-12-23)
 
 tests: suites against real servers record their run with vitestKit.useRealRun (site-33)

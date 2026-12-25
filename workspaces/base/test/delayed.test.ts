@@ -4,9 +4,10 @@ import type { DeveloperError } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
 import { delayedJobs } from '@leyyo/delayed';
 import { memoryDelayedStore } from '@leyyo/delayed/testing';
-import { emails } from '@leyyo/email';
+import { emails, EmailTimeoutError } from '@leyyo/email';
 import { emailSchedule } from '@leyyo/email/delayed';
 import { EmailMemory } from '@leyyo/email/testing';
+import { FakeEmail, fakeLibraryError } from './fake.ts';
 
 const HOUR = 3_600_000;
 const later = (ms: number): Date => new Date(Date.now() + ms);
@@ -87,6 +88,34 @@ describe('scheduled mail', () => {
     assert.equal(mail.sent.length, 1);
     assert.equal((await delayedJobs.runDue(later(HOUR))).ran, 1);
     assert.equal(mail.sent.length, 2);
+  });
+
+  test('[email-t332] a mail that may have gone is parked at once; one that never went is tried again', async () => {
+    const fake = FakeEmail.create('fake').configure({ from: 'noreply@velo.example' }).attach();
+    await fake.connect();
+    const message = { to: 'ada@velo.example', subject: 's', text: 't' };
+    fake.native.next = fakeLibraryError({ code: 'ECONNRESET' });
+    const uncertain = await emailSchedule.send('fake', message, { delayMs: 0 });
+    assert.equal((await delayedJobs.runDue(later(1000))).parked, 1);
+    const parked = await delayedJobs.find(uncertain.id);
+    assert.equal(parked?.lastError?.name, 'EmailUncertainSendError');
+    assert.equal(parked.attempt, 1);
+    fake.native.next = fakeLibraryError({ code: 'ECONNREFUSED' });
+    const refused = await emailSchedule.send('fake', message, { delayMs: 0 });
+    assert.equal((await delayedJobs.runDue(later(1000))).failed, 1);
+    assert.equal((await delayedJobs.find(refused.id))?.parkedAt, undefined);
+  });
+
+  test('[email-t333] a mail with its own Message-ID that may have gone is tried again under the same one', async () => {
+    await emailSchedule.send(
+      'main',
+      { to: 'ada@velo.example', subject: 's', text: 't', messageId: '<job-1@velo.example>' },
+      { delayMs: 0 },
+    );
+    mail.failNext(new EmailTimeoutError({ connection: 'main', op: 'send' }));
+    assert.equal((await delayedJobs.runDue(later(1000))).failed, 1);
+    assert.equal((await delayedJobs.runDue(later(HOUR))).ran, 1);
+    assert.equal(mail.sent[0]?.messageId, '<job-1@velo.example>');
   });
 
   test('[email-t248] refuses an unknown connection', async () => {

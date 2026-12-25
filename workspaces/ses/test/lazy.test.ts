@@ -19,6 +19,7 @@ vi.mock('@aws-sdk/client-sesv2', () => {
       sdk.sends += 1;
       return Promise.resolve({ MessageId: 'lazy-1' });
     }
+    readonly config = { credentials: () => Promise.resolve({}) };
     destroy(): void {
       // Nothing to close.
     }

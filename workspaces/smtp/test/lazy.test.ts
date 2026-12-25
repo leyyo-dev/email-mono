@@ -14,6 +14,7 @@ vi.mock('nodemailer', () => {
     library.transports += 1;
     return {
       verify: () => Promise.resolve(true),
+      use: () => undefined,
       close: () => undefined,
       sendMail: () =>
         Promise.resolve({ messageId: '<lazy@velo.example>', accepted: ['ada@mail.example'] }),

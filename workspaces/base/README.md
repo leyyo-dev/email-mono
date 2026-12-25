@@ -117,6 +117,34 @@ a `WireContentEmail` (`subject`, `text`, `html`) or a `WireTemplateEmail` (`temp
 always present, the `subject` when given), told apart by `template === undefined` (email-t98, email-t99).
 `send` answers `EmailSent`: the provider's `messageId` and the `accepted` addresses.
 
+### After a failed send
+
+An error of `send` once the message is checked says what became of the message in
+`params.recipients`, the counts of its recipients, the same shape as `@leyyo/sms`
+(`{ accepted, refused, unknown, unsent }`; a mail goes in one call, so all of them are in one, but
+for `smtp`, whose server refuses recipients one by one). The
+code that catches it and the log read it; an answer to a caller leaves it out (email-t330).
+
+| Count     | The message                                                                                                                                  | Send again                   |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `refused` | the provider refused it (`EmailRejectedError`)                                                                                               | fails again                  |
+| `unsent`  | surely not sent: a login, a token or a limit refused, a connection refused or never made, the connection of the driver not open (email-t331) | yes                          |
+| `unknown` | may have gone: a timeout, a connection that broke once made (`ECONNRESET`, ...), a 5xx                                                       | not blindly: it may go twice |
+
+A `ETIMEDOUT` or an `ECONNRESET` is `unsent` too when Node.js says that the connection was never made: the
+error of the `connect` call itself (of every address, when several were tried), or a TLS handshake the server closed
+(email-t344, email-t345). A reset during the handshake looks like a later one and stays `unknown`.
+Sends that fail with one error, such as the open they all waited for, each get an error of their own with
+their own counts (email-t346).
+
+`sendOutcome.isUncertain(e)` answers whether the message of a failed `send` may have gone (some
+recipients are `unknown`).
+
+`smtp` knows more: a mail whose end was never written, or that the server answered with an error, was
+surely not sent; one stopped at the end of `callTimeoutMs` before that is `unsent`. A driver passes its token provider through `preparedToken(...)`, which keeps the `refuse` and the call's limit of newer `@leyyo/http` and `@leyyo/cloud-*` (email-t353), and marks the work before its message with `preparing(...)` (a token, a wait
+for a connection) and an error it knows to be of an unsent mail with `unsent(e)`; `tellRecipients(...)` gives the recipients
+whose outcome it knows apart from the others.
+
 ## Sending at a time, whatever the driver
 
 A mail is sent when `send` is called. `@leyyo/email/delayed` sends it at a time instead,
@@ -141,8 +169,16 @@ await delayedJobs.cancel(id); // or reschedule(id, { delayMs })
 ```
 
 - Attachments are kept with the job, bytes in base64: large files make large jobs.
-- A message the connection refuses as wrong (4xx) parks the job at once; an unavailable provider is
-  tried again. Delivery is at least once: a pod that dies right after the send sends it again (email-t285).
+- A message the connection refuses as wrong (4xx) parks the job at once; a mail that was surely not
+  sent (a refused connection, a limit) is tried again. One that may have gone (`unknown` above) parks
+  the job at once with `EmailUncertainSendError` (422); rescheduling the parked job sends it again
+  (email-t332). A message with its own `messageId` is tried again also then, since every try carries
+  the same one (email-t333): give it one when twice is better than never. A pod that dies right after
+  the send sends it again (email-t285).
+
+**Behaviour change (2026-12-25):** a scheduled mail without a `messageId` whose send timed out, broke
+off or got a 5xx (a 503 included) is parked; it used to be tried again and could arrive twice.
+
 - With `records` the message is not sent once its records are gone, in the trash or moved on
   (`@leyyo/delayed-entity`, loaded only then).
 
@@ -194,6 +230,10 @@ notifier.use(
   (`EmailInvalidError`), and so is any message it refuses: the delivery stays in the outbox, tried
   again (email-t311).
 - A delivery without an address, given or found, is skipped and logged as a warning (email-t309).
+
+A mail that may have gone (`unknown` in `params.recipients`) is not sent again: the channel says so
+(`isUncertain`) and the notifier ends the delivery. With `messageIdDomain` it is sent again, under
+the same `Message-ID` (email-t334).
 
 ## When a connection opens
 
@@ -270,6 +310,10 @@ the scope, once the config is loaded for a connection that reads its config.
 - A `request` connection never opens at start: `eager: true` with it is the developer error
   `leyyo.email.eager-request` at `.attach()`, `EMAIL_EAGER=true` the same at start, and a driver's
   `defaultEager` is ignored (email-t257).
+
+**Behaviour change (2026-12-24):** a shared first open that runs into `CONNECTIONS_OPEN_TIMEOUT_MS` of
+`@leyyo/core` ends at once, so the next send opens again; it used to wait for the hung open. A client
+that still opens later is closed (email-t319).
 
 ## Options and limits
 

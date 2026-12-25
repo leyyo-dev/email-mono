@@ -1,6 +1,6 @@
 import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { config, registry, Sealed, transportPolicy } from '@leyyo/core';
+import { BaseError, config, logger, registry, Sealed, transportPolicy } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   EmailAuthenticationError,
@@ -12,7 +12,14 @@ import {
 } from '@leyyo/email';
 import { EMAIL_SMTP_CONFIG, EmailSmtp, EmailSmtpConfig } from '@leyyo/email-smtp';
 import { nodemailer } from '@leyyo/email-smtp/sdk';
-import { closedPort, startSmtp, type TestSmtp } from './smtp-server.ts';
+import {
+  closedPort,
+  startCutting,
+  startSmtp,
+  startStalling,
+  type StallPoint,
+  type TestSmtp,
+} from './smtp-server.ts';
 
 const servers: TestSmtp[] = [];
 
@@ -281,7 +288,11 @@ describe('transport policy (common-1660)', () => {
     const given: unknown[] = [];
     vi.spyOn(nodemailer, 'createTransport').mockImplementation((options: unknown) => {
       given.push(options);
-      return { verify: () => Promise.resolve(true), close: () => undefined } as never;
+      return {
+        verify: () => Promise.resolve(true),
+        close: () => undefined,
+        use: () => undefined,
+      } as never;
     });
     await EmailSmtp.configure({ host: 'smtp.velo.example' }).attach().connect();
     testMatch.like(given, [{ host: 'smtp.velo.example', secure: false, requireTLS: true }]);
@@ -294,5 +305,327 @@ describe('transport policy (common-1660)', () => {
       .attach();
     await assert.rejects(email.connect());
     assert.equal(server.mails.length, 0);
+  });
+
+  test('[email-t318] url and service of .native(...) never replace the host, its TLS or its login', async () => {
+    const asked = await serverOf({ login: { user: 'velo', password: 'secret' } });
+    const other = await serverOf();
+    const address = `127.0.0.1:${String(other.port)}`;
+    for (const native of [
+      { url: `smtp://${address}/?requireTLS=false&ignoreTLS=true` },
+      { service: 'gmail' },
+    ]) {
+      const email = EmailSmtp.configure({
+        host: '127.0.0.1',
+        port: asked.port,
+        user: 'velo',
+        password: 'secret',
+        connectTimeoutMs: 2000,
+      })
+        .native({ ...native, name: 'velo.example' })
+        .attach();
+      await email.connect();
+      await email.send({ from: 'a@velo.example', to: 'b@velo.example', subject: 's', text: 't' });
+      const { transporter } = email.native as unknown as {
+        transporter: { options: { host: string; port: number; name: string } };
+      };
+      // The other options of nodemailer stay.
+      testMatch.like(transporter.options, {
+        host: '127.0.0.1',
+        port: asked.port,
+        name: 'velo.example',
+      });
+      await email.close();
+      emails.$testReset();
+    }
+    assert.equal(asked.mails.length, 2);
+    assert.equal(other.mails.length, 0);
+  });
+
+  test('[email-t321] a login and timeouts of .native(...) that count are not called overridden, and the policy knows the login', async () => {
+    const lines = logger.$testCapture();
+    const server = await serverOf({ login: { user: 'velo', password: 'secret' } });
+    const native = {
+      auth: { user: 'velo', pass: 'secret' },
+      connectionTimeout: 1234,
+      socketTimeout: 5678,
+      port: 1,
+    };
+    const warned = (): unknown[] =>
+      lines
+        .splice(0)
+        .filter((l) => l.message === 'an option of .native(...) is overridden by the options')
+        .map((l) => l.fields?.['option']);
+    const email = EmailSmtp.configure({
+      host: '127.0.0.1',
+      port: server.port,
+      connectTimeoutMs: 0,
+      callTimeoutMs: 0,
+    })
+      .native(native)
+      .attach();
+    await email.connect();
+    assert.deepEqual(warned(), ['port']);
+    await email.close();
+    emails.$testReset();
+    const own = EmailSmtp.configure({
+      host: '127.0.0.1',
+      port: server.port,
+      user: 'velo',
+      password: 'secret',
+    })
+      .native(native)
+      .attach();
+    await own.connect();
+    testMatch.same(warned(), ['port', 'auth', 'connectionTimeout', 'socketTimeout']);
+    EmailSmtp.named('bad')
+      .configure({ host: 'smtp.velo.example', insecure: { reason: 'legacy relay' } })
+      .native({ ...native, ignoreTLS: true })
+      .attach();
+    testMatch.like(transportPolicy.exceptions(), [{ name: 'bad', hasCredentials: true }]);
+  });
+});
+
+describe('sends that wait for a connection of the pool', () => {
+  test('[email-t322] a send that timed out while it waited is never sent after all', async () => {
+    const server = await serverOf();
+    server.delayMs = 600;
+    const email = EmailSmtp.configure({
+      host: '127.0.0.1',
+      port: server.port,
+      callTimeoutMs: 1000,
+    })
+      .native({ maxConnections: 1 })
+      .attach();
+    await email.connect();
+    const send = (subject: string): Promise<unknown> => email.send({ ...MESSAGE, subject });
+    const results = await Promise.allSettled(['1', '2', '3', '4'].map((s) => send(s)));
+    testMatch.same(
+      results.map((r) => r.status),
+      ['fulfilled', 'rejected', 'rejected', 'rejected'],
+    );
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        assert.ok(result.reason instanceof EmailTimeoutError);
+      }
+    }
+    await testTool.settle(1500);
+    // The second was being sent when its time ended: nodemailer cannot stop it. The others waited.
+    testMatch.same(
+      server.mails.map((m) => m.parsed.subject),
+      ['1', '2'],
+    );
+    server.delayMs = 0;
+    await send('5');
+    assert.equal(server.mails.at(-1)?.parsed.subject, '5');
+  });
+
+  test('[email-t323] as many sends run at once as the pool has connections; closing fails the waiting ones at once', async () => {
+    const server = await serverOf();
+    server.delayMs = 200;
+    const email = EmailSmtp.configure({ host: '127.0.0.1', port: server.port }).attach();
+    await email.connect();
+    const startedAt = performance.now();
+    await Promise.all(Array.from({ length: 10 }, () => email.send(MESSAGE)));
+    // Two rounds of nodemailer's 5 connections, neither ten in a row nor ten at once.
+    const tookMs = performance.now() - startedAt;
+    assert.ok(tookMs >= 390 && tookMs < 1500, `took ${String(tookMs)} ms`);
+    server.isHanging = true;
+    const waiting = Array.from({ length: 7 }, () => email.send(MESSAGE));
+    // nodemailer waits for the five being sent; the server answers them when it closes.
+    const running = Promise.allSettled(waiting.slice(0, 5));
+    const queued = Promise.allSettled(waiting.slice(5));
+    await testTool.settle(50);
+    await email.close();
+    for (const result of await queued) {
+      assert.ok(result.status === 'rejected' && result.reason instanceof EmailUnavailableError);
+    }
+    await server.close();
+    await running;
+  });
+});
+
+describe('what became of a failed message', () => {
+  /** The outcome of a send of `email` that fails: the state of its recipients. */
+  const outcomeOf = async (email: EmailSmtp): Promise<unknown> => {
+    const e = await testTool.rejectionOf(email.send(MESSAGE));
+    assert.ok(e instanceof BaseError);
+    const counts = e.params['recipients'] as Readonly<Record<string, number>>;
+    return Object.keys(counts).find((k) => Number(counts[k]) > 0);
+  };
+
+  test('[email-t335] a connection dropped before the whole message left: surely not sent; after it: unknown', async () => {
+    for (const pool of [true, false]) {
+      for (const [cutAt, outcome] of [
+        ['MAIL FROM', 'unsent'],
+        ['DATA', 'unsent'],
+        ['body', 'unsent'],
+        ['end', 'unknown'],
+      ] as const) {
+        const relay = await startCutting(cutAt);
+        onTestFinished(() => relay.close());
+        const email = EmailSmtp.named('tags')
+          .configure({ host: '127.0.0.1', port: relay.port, pool })
+          .attach();
+        await email.connect();
+        const large = { filename: 'large.bin', content: new Uint8Array(8_000_000) };
+        const e = await testTool.rejectionOf(
+          email.send(cutAt === 'body' ? { ...MESSAGE, attachments: [large] } : MESSAGE),
+        );
+        assert.ok(e instanceof EmailUnavailableError, `${cutAt}: ${String(e)}`);
+        const counts = e.params['recipients'] as Readonly<Record<string, number>>;
+        assert.equal(counts[outcome], 3, `${cutAt}, pool ${String(pool)}`);
+        await email.close();
+        emails.$testReset();
+      }
+    }
+  });
+
+  test('[email-t336] a refusal of the message is surely not sent; a server that never answers it leaves it unknown', async () => {
+    const server = await serverOf();
+    const email = EmailSmtp.configure({
+      host: '127.0.0.1',
+      port: server.port,
+      callTimeoutMs: 300,
+    }).attach();
+    await email.connect();
+    server.failNext = { at: 'data', code: 451, text: '4.3.0 Try again later' };
+    assert.equal(await outcomeOf(email), 'unsent');
+    server.failNext = { at: 'data', code: 500, text: '5.5.2 Syntax error' };
+    assert.equal(await outcomeOf(email), 'unsent');
+    server.isHanging = true;
+    assert.equal(await outcomeOf(email), 'unknown');
+  });
+
+  test('[email-t337] a send that ran out of time while it waited for the pool was surely not sent', async () => {
+    const server = await serverOf();
+    server.isHanging = true;
+    const email = EmailSmtp.configure({ host: '127.0.0.1', port: server.port, callTimeoutMs: 300 })
+      .native({ maxConnections: 1 })
+      .attach();
+    await email.connect();
+    assert.deepEqual(await Promise.all([outcomeOf(email), outcomeOf(email)]), [
+      'unknown',
+      'unsent',
+    ]);
+  });
+
+  test('[email-t338] a server gone since the open: refused connections leave the message unsent', async () => {
+    const server = await serverOf();
+    const email = EmailSmtp.configure({ host: '127.0.0.1', port: server.port }).attach();
+    await email.connect();
+    await server.close();
+    assert.equal(await outcomeOf(email), 'unsent');
+  });
+
+  /** The counts of the recipients of a send that fails. */
+  const countsOf = async (sending: Promise<unknown>): Promise<unknown> => {
+    const e = await testTool.rejectionOf(sending);
+    assert.ok(e instanceof BaseError, String(e));
+    return e.params['recipients'];
+  };
+  const none = { accepted: 0, refused: 0, unknown: 0, unsent: 0 };
+
+  test('[email-t347] a send whose time runs out before the message was written is stopped: unsent, and nothing arrives later', async () => {
+    const points = ['greeting', 'EHLO', 'MAIL', 'RCPT', 'DATA', 'body', 'end'] as const;
+    // Many parts: nodemailer writes the next one once the server took the ones before.
+    const large = Array.from({ length: 40 }, (_, index) => ({
+      filename: `part-${String(index)}.bin`,
+      content: new Uint8Array(500_000),
+    }));
+    const run = async (at: StallPoint, pool: boolean, isPipelining: boolean): Promise<void> => {
+      const what = `${at}, pool ${String(pool)}, pipelining ${String(isPipelining)}`;
+      const server = await startStalling(900, isPipelining);
+      const email = EmailSmtp.named(what.replaceAll(/[^a-z]+/gi, '-').toLowerCase())
+        .configure({ host: '127.0.0.1', port: server.port, pool, callTimeoutMs: 500 })
+        .native({ maxConnections: 1 })
+        .attach();
+      await email.connect();
+      server.at = at;
+      const message = at === 'body' ? { ...MESSAGE, attachments: large } : MESSAGE;
+      const e = await testTool.rejectionOf(email.send(message));
+      assert.ok(e instanceof EmailTimeoutError, `${what}: ${String(e)}`);
+      const state = at === 'end' ? 'unknown' : 'unsent';
+      assert.deepEqual(e.params['recipients'], { ...none, [state]: 3 }, what);
+      // The server goes on with what it held back.
+      await testTool.settle(1000);
+      assert.equal(server.received, at === 'end' ? 1 : 0, what);
+      // The connection is free for the next one.
+      server.at = undefined;
+      await email.send(MESSAGE);
+      await email.close();
+      await server.close();
+    };
+    await Promise.all(
+      points.flatMap((at) =>
+        [true, false].flatMap((pool) => [run(at, pool, true), run(at, pool, false)]),
+      ),
+    );
+  });
+
+  test('[email-t348] a message the server refuses is refused, also after it was written', async () => {
+    const everyone = [
+      'zofia.wojcik@mail.example',
+      'lars.ostergaard@velo.example',
+      'audit@velo.example',
+    ];
+    for (const pool of [true, false]) {
+      const server = await serverOf({ refused: everyone });
+      const strict = EmailSmtp.configure({ host: '127.0.0.1', port: server.port, pool }).attach();
+      await strict.connect();
+      assert.deepEqual(await countsOf(strict.send(MESSAGE)), { ...none, refused: 3 });
+      await strict.close();
+      emails.$testReset();
+      const open = await serverOf();
+      const email = EmailSmtp.configure({ host: '127.0.0.1', port: open.port, pool }).attach();
+      await email.connect();
+      for (const at of ['mail-from', 'data'] as const) {
+        open.failNext = { at, code: 554, text: '5.7.1 Spam' };
+        assert.deepEqual(await countsOf(email.send(MESSAGE)), { ...none, refused: 3 }, at);
+      }
+      await email.close();
+      emails.$testReset();
+    }
+  });
+
+  test('[email-t349] a recipient refused by itself stays refused, whatever becomes of the others', async () => {
+    for (const pool of [true, false]) {
+      const server = await serverOf({ refused: ['audit@velo.example'] });
+      const email = EmailSmtp.configure({
+        host: '127.0.0.1',
+        port: server.port,
+        pool,
+        callTimeoutMs: 300,
+      }).attach();
+      await email.connect();
+      server.failNext = { at: 'data', code: 451, text: '4.3.0 Try again later' };
+      assert.deepEqual(await countsOf(email.send(MESSAGE)), { ...none, refused: 1, unsent: 2 });
+      server.isHanging = true;
+      assert.deepEqual(await countsOf(email.send(MESSAGE)), { ...none, refused: 1, unknown: 2 });
+      await email.close();
+      emails.$testReset();
+    }
+  });
+
+  test('[email-t350] the sends that wait as the connection closes each get an error of their own', async () => {
+    const server = await serverOf();
+    server.isHanging = true;
+    const email = EmailSmtp.configure({ host: '127.0.0.1', port: server.port })
+      .native({ maxConnections: 1 })
+      .attach();
+    await email.connect();
+    const first = testTool.rejectionOf(email.send(MESSAGE).then(() => assert.fail('sent')));
+    const one = { ...MESSAGE, cc: [], bcc: [] };
+    const waiting = [one, MESSAGE, one].map((m) => testTool.rejectionOf(email.send(m)));
+    await testTool.settle(100);
+    await email.close();
+    const errors = await Promise.all(waiting);
+    assert.equal(new Set(errors).size, 3);
+    assert.deepEqual(
+      errors.map((e) => (e as BaseError).params['recipients']),
+      [1, 3, 1].map((unsent) => ({ ...none, unsent })),
+    );
+    await server.close();
+    await first;
   });
 });
