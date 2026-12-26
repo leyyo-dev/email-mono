@@ -1,3 +1,4 @@
+import { htmlText } from './html-text.ts';
 import { EmailInvalidError } from './email-invalid.error.ts';
 import type {
   EmailAttachment,
@@ -123,7 +124,7 @@ class WireBuilder {
     if (message.template !== undefined) {
       const template = this._template(message.template, fail);
       // A message carries a template or its own content, never both.
-      if (this._body(message.text) !== undefined || this._body(message.html) !== undefined) {
+      if (this._hasBody(message)) {
         return fail('body');
       }
       const subject =
@@ -148,14 +149,25 @@ class WireBuilder {
     return given === undefined ? undefined : (this.address(given) ?? fail(field));
   }
 
+  /** Whether a message gives a body of its own: a text or an HTML that is not empty. */
+  private _hasBody(message: EmailMessage): boolean {
+    const text = message.text === false ? undefined : message.text;
+    return this._body(text) !== undefined || this._body(message.html) !== undefined;
+  }
+
   /** The subject and the bodies: a subject of one line, and a text or an HTML body. */
   private _content(
     message: EmailMessage,
     fail: (field: WireField) => never,
   ): { subject: string; text: string | undefined; html: string | undefined } {
     const subject = this._subject(message.subject ?? '', fail);
-    const text = this._body(message.text);
     const html = this._body(message.html);
+    const given = message.text;
+    // Only HTML: a text part written from it, unless the message says `text: false`.
+    const text =
+      given === false
+        ? undefined
+        : (this._body(given) ?? (html === undefined ? undefined : this._body(htmlText.of(html))));
     if (text === undefined && html === undefined) {
       return fail('body');
     }

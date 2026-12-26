@@ -107,7 +107,8 @@ describe('the message drivers get', () => {
     assert.equal(sent.from.address, lars.address);
     assert.equal(sent.replyTo?.address, 'support@velo.example');
     assert.equal(sent.html, '<p>Done</p>');
-    assert.equal(sent.text, undefined);
+    // Only HTML given: the text part is written from it (email-email-t358).
+    assert.equal(sent.text, 'Done');
   });
 
   test('[email-t98] text content of an attachment becomes UTF-8 bytes; a recipient twice is one', async () => {
@@ -280,6 +281,46 @@ describe('invalid messages', () => {
     assert.ok(e instanceof EmailInvalidError);
     testMatch.like(e.params, { connection: 'own-id', field: 'message-id', op: 'send' });
     testMatch.same(own.sent, []);
+  });
+
+  test('[email-t358] a message with HTML only gets a text part written from it; text: false sends the HTML alone (nvl-1043)', async () => {
+    const email = await memory();
+    const html = [
+      '<!DOCTYPE html><html><head><title>Welcome</title><style>p { color: red; }</style></head>',
+      '<body><h1>Hello Hans!</h1>\n<p>Your account is <b>ready</b>.<br>Ride&nbsp;safe &amp; see',
+      ' you &#8211; soon &#x1F6B2;</p><!-- a note --><ul><li>one</li><li>two</li></ul>',
+      '<p><a href="https://velo.example/help">Help</a>, <a href="https://velo.example">https://velo.example</a>,',
+      ' <a href="mailto:hello@velo.example">write to us</a>, <a href="#top">top</a></p></body></html>',
+    ].join('');
+    await email.send({ to: 'ada@mail.example', subject: 'Hi', html });
+    assert.equal(
+      email.last?.text,
+      [
+        'Hello Hans!',
+        '',
+        'Your account is ready.',
+        'Ride safe & see you – soon 🚲',
+        '',
+        '- one',
+        '- two',
+        '',
+        'Help [https://velo.example/help], https://velo.example, write to us [hello@velo.example], top',
+      ].join('\n'),
+    );
+    assert.equal(email.last.html, html);
+    // A text given stays; `false` sends the HTML alone.
+    await email.send({ to: 'ada@mail.example', subject: 'Hi', html, text: 'Own text' });
+    assert.equal(email.last.text, 'Own text');
+    await email.send({ to: 'ada@mail.example', subject: 'Hi', html, text: false });
+    assert.equal(email.last.text, undefined);
+    // HTML without text: no text part, and `text: false` alone is no body.
+    await email.send({ to: 'ada@mail.example', subject: 'Hi', html: '<img src="cid:logo">' });
+    assert.equal(email.last.text, undefined);
+    const e = await testTool.rejectionOf(
+      email.send({ to: 'ada@mail.example', subject: 'Hi', text: false }),
+    );
+    assert.ok(e instanceof EmailInvalidError);
+    testMatch.like(e.params, { field: 'body' });
   });
 
   test('[email-t357] an idempotency key gives the Message-ID with the domain of the sender, the same on every try (nvl-1043)', async () => {

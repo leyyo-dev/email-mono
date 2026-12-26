@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-mail",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Mail classes of the Leyyo platform, like Laravel's Mailables: a class per mail with its recipients, subject, templates of @leyyo/template and attachments, sent through an e-mail connection, queued through @leyyo/queue, or previewed",
   "keywords": [
     "leyyo",

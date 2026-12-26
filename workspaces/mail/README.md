@@ -28,8 +28,8 @@ Stability: experimental, no stability promise yet.
 # @leyyo/email-mail
 
 Mail classes, like the Mailables of Laravel: one class per mail (`OrderShippedMail`) with its
-recipients, its subject, its body from a template of `@leyyo/template` (HTML, and plain text when
-there is a text template) and its files. `mailer.send(mail)` renders it and sends it through a
+recipients, its subject, its body from a template of `@leyyo/template` (HTML, and plain text from a
+text template or written from the HTML) and its files. `mailer.send(mail)` renders it and sends it through a
 connection of `@leyyo/email`; `mailQueue.add(mail)` of `@leyyo/email-mail/queue` renders it now
 and sends it later from a worker of `@leyyo/queue`; `mailer.preview(mail)` only renders it, for
 development and tests.
@@ -108,8 +108,9 @@ TemplateMustache.create('mail-text').template({ escape: 'none', extension: '.tex
 - Without a name the mailer takes the only attached engine that escapes HTML for the HTML bodies,
   and the only one with `escape: 'none'` for the text bodies; several of a kind need a name:
   `mailer.configure({ html: 'mustache', text: 'mail-text' })` (an engine itself works too).
-- Without a text engine, without a text template of the name, or with `text: false`, the mail
-  has an HTML body only. A text template that exists but fails to render fails the mail.
+- Without a text engine or without a text template of the name, the text part is written from
+  the HTML by `@leyyo/email` (email-t293, email-t358); with `text: false` the mail has an HTML
+  body only. A text template that exists but fails to render fails the mail.
 - `mailer.configure({ connection: 'mails' })` sets the e-mail connection of mails that name none.
 - A worker renders a mail in the user's language with `callLanguage.prefer(user.language)` of
   `@leyyo/core` first; the `t` helper of the templates and the subject follow it.

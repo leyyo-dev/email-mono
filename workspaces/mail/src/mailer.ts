@@ -20,7 +20,8 @@ export interface MailerOptions {
    * The engine of the plain text bodies, which writes values as they are (`escape: 'none'`) and
    * reads its own extension (`.text`), so `emails/order-shipped.text` stands next to
    * `emails/order-shipped.mustache`. By default the only attached template engine with
-   * `escape: 'none'`; `false`, or no such engine, sends HTML bodies only.
+   * `escape: 'none'`; without such an engine or template the connection writes the text part from
+   * the HTML (`@leyyo/email`), and `false` sends HTML bodies only.
    */
   readonly text?: MailEngineRef | false;
 }
@@ -114,7 +115,9 @@ class MailerImpl implements Mailer {
         ...head,
         subject: typeof subject === 'string' ? subject : this._subject(subject),
         html,
-        ...(text === undefined ? {} : { text }),
+        // Without a text template the connection writes the text part from the HTML; `text: false`
+        // of the mailer sends the HTML alone.
+        ...(text === undefined ? (this._options.text === false ? { text: false } : {}) : { text }),
         ...(attachments.length === 0 ? {} : { attachments }),
       },
     };

@@ -67,8 +67,12 @@ export interface EmailMessage {
    * template.
    */
   readonly subject?: string;
-  /** The plain text body; refused with `template`. */
-  readonly text?: string;
+  /**
+   * The plain text body; refused with `template`. Without it a message with `html` gets a text
+   * part written from the HTML (blocks as paragraphs, links with their target), as a mail with
+   * HTML only is read worse by spam filters; `false` sends the HTML alone.
+   */
+  readonly text?: string | false;
   /** The HTML body; refused with `template`. */
   readonly html?: string;
   /**

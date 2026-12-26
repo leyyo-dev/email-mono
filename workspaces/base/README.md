@@ -69,6 +69,14 @@ class RentalMailer {
 `content` is bytes (`Uint8Array`) or text, sent as UTF-8; `contentId` names an inline image
 (`<img src="cid:logo">`).
 
+**A text part for an HTML body.** A message that gives `html` and no `text` gets a text part
+written from the HTML, as a mail with HTML only is read worse by spam filters (SpamAssassin's
+`MIME_HTML_ONLY`) and shows as nothing in a text-only reader: blocks become paragraphs, `<br>` a
+line break, an item of a list `- item`, a link `Help [https://velo.example/help]` (its text alone
+when the text is the target), `<head>`, `<style>`, `<script>` and comments are dropped and
+character references decoded (email-t358). `text: false` sends the HTML alone; a `text` given is
+sent as it is. HTML without any text (an image alone) gets no text part.
+
 `send` checks the message before anything is sent and fails with `EmailInvalidError` (400),
 `field` naming the part: at least one recipient in `to`, `cc` or `bcc`, a subject of one line,
 a text or an HTML body (or a template, below), addresses that are addresses, names, headers and file names without a

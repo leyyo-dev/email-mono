@@ -109,7 +109,7 @@ describe('mailer.send', () => {
     assert.deepEqual(last.tags, ['orders']);
   });
 
-  test('[email-t293] has no text part when the text engine has no template of the name, or there is no text engine', async () => {
+  test('[email-t293] without a text template of the name, or without a text engine, the text part is written from the HTML', async () => {
     htmlEngine();
     textEngine();
     const welcome = new OrderShippedMail(
@@ -118,11 +118,12 @@ describe('mailer.send', () => {
     );
     await mailer.send(welcome);
     assert.equal(main.last?.html, '<p>Welcome, Ada!</p>\n');
-    assert.equal(main.last.text, undefined);
+    // Written from the HTML by @leyyo/email (email-t358).
+    assert.equal(main.last.text, 'Welcome, Ada!');
     provider.$testClear('template');
     htmlEngine();
     await mailer.send(new OrderShippedMail({ to, subject: 'Shipped' }));
-    assert.equal(main.last.text, undefined);
+    assert.ok((main.sent.at(-1)?.text ?? '') !== '');
     assert.equal(main.sent.length, 2);
   });
 
