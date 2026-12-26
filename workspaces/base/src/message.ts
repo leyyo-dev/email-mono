@@ -94,6 +94,16 @@ export interface EmailMessage {
    * anything is sent.
    */
   readonly messageId?: string;
+  /**
+   * A key of the message that stays the same over its tries (the id of the job or of the outbox
+   * event that sends it): the `Message-ID` is made from it and the domain of the sender,
+   * `<key@domain>`, so the caller needs no domain of its own. A key of other characters than a
+   * dot-atom (RFC 5322 section 3.2.3) is written in base64url, `<b64.…@domain>`. Taken by the
+   * drivers that take `messageId`; given with `messageId`, or blank, it is refused with
+   * `EmailInvalidError` (`field: 'message-id'`).
+   * @see RFC 5322 3.6.4
+   */
+  readonly idempotencyKey?: string;
 }
 
 /** What the provider answered for a sent message. */

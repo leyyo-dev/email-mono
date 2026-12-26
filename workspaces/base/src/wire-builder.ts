@@ -28,6 +28,9 @@ const MEDIA_TYPE = /^[\w.+-]+\/[\w.+-]+(\s*;.*)?$/;
 /** A `Message-ID`: `<left@right>`, no space, no line break, no second `<`, `>` or `@`. */
 const MESSAGE_ID = /^<[^<>@\s]+@[^<>@\s]+>$/;
 
+/** A dot-atom of RFC 5322 (section 3.2.3): the left part of a `Message-ID` as it is. */
+const DOT_ATOM = /^[\w!#$%&'*+/=?^`{|}~-]+(\.[\w!#$%&'*+/=?^`{|}~-]+)*$/;
+
 /** A line break, which would start a new header. */
 const LINE_BREAK = /[\r\n]/;
 
@@ -115,9 +118,7 @@ class WireBuilder {
       attachments: (message.attachments ?? []).map((a) => this._attachment(a, fail)),
       headers: this._headers(message.headers ?? {}, fail),
       tags: this._tags(message.tags ?? [], fail),
-      ...(message.messageId === undefined
-        ? {}
-        : { messageId: this._messageId(message.messageId, fail) }),
+      ...this._ownMessageId(message, sender, fail),
     };
     if (message.template !== undefined) {
       const template = this._template(message.template, fail);
@@ -244,6 +245,26 @@ class WireBuilder {
       ...(contentType === undefined ? {} : { contentType }),
       ...(contentId === undefined ? {} : { contentId }),
     };
+  }
+
+  /** The `Message-ID` the message gives itself or by its `idempotencyKey`; none otherwise. */
+  private _ownMessageId(
+    message: EmailMessage,
+    sender: WireAddress,
+    fail: (field: WireField) => never,
+  ): { messageId?: string } {
+    const key = message.idempotencyKey;
+    if (key === undefined) {
+      return message.messageId === undefined
+        ? {}
+        : { messageId: this._messageId(message.messageId, fail) };
+    }
+    if (message.messageId !== undefined || key.trim() === '') {
+      return fail('message-id');
+    }
+    const left = DOT_ATOM.test(key) ? key : `b64.${Buffer.from(key).toString('base64url')}`;
+    const domain = sender.address.slice(sender.address.lastIndexOf('@') + 1).toLowerCase();
+    return { messageId: this._messageId(`<${left}@${domain}>`, fail) };
   }
 
   /** The `Message-ID` of the message, checked; at most a line of RFC 5322 (998 characters). */

@@ -96,6 +96,16 @@ the same one and the receiver drops the copy:
 await email.send({ ...message, messageId: `<${job.id}@mail.velo.example>` });
 ```
 
+Or give the key alone: `idempotencyKey` makes the `Message-ID` from it and the domain of the
+sender, `<key@domain>`, so the code names no domain of its own (email-t357). A key that is no
+dot-atom of RFC 5322 (a space, a `/`, a letter outside ASCII) is written in base64url,
+`<b64.…@domain>`; a blank key, or a key beside `messageId`, is refused with `field: 'message-id'`:
+
+```ts
+const job = ctx.get(QUEUE_JOB); // @leyyo/queue: the same id on every try
+await email.send({ ...message, idempotencyKey: job.headers['event-id'] ?? job.id });
+```
+
 A malformed one (no brackets, a space, a line break, more than one `@`) is refused with
 `field: 'message-id'`. Only drivers that write the message themselves set it: `smtp`, `gmail`,
 `oracle` (and the memory connection of `@leyyo/email/testing`). The others send through APIs

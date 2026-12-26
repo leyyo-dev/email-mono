@@ -281,4 +281,30 @@ describe('invalid messages', () => {
     testMatch.like(e.params, { connection: 'own-id', field: 'message-id', op: 'send' });
     testMatch.same(own.sent, []);
   });
+
+  test('[email-t357] an idempotency key gives the Message-ID with the domain of the sender, the same on every try (nvl-1043)', async () => {
+    const email = await memory();
+    const send = (extra: Partial<EmailMessage>): Promise<{ messageId: string }> =>
+      email.send({ to: 'ada@mail.example', subject: 'Hi', text: 'Hi', ...extra });
+    const first = await send({ idempotencyKey: 'evt-42' });
+    const second = await send({ idempotencyKey: 'evt-42' });
+    const domain = (email.last?.from.address ?? '').split('@')[1]?.toLowerCase() ?? '';
+    assert.ok(domain !== '');
+    assert.equal(first.messageId, `<evt-42@${domain}>`);
+    assert.equal(second.messageId, first.messageId);
+    // The sender of the message, not the default one, gives the domain.
+    const own = await send({ idempotencyKey: 'evt-42', from: 'Velo <hello@Velo.Example>' });
+    assert.equal(own.messageId, '<evt-42@velo.example>');
+    // A key that is no dot-atom is written in base64url.
+    const odd = await send({ idempotencyKey: 'job 7/ü' });
+    assert.equal(odd.messageId, `<b64.${Buffer.from('job 7/ü').toString('base64url')}@${domain}>`);
+    for (const wrong of [
+      { idempotencyKey: ' ' },
+      { idempotencyKey: 'evt-42', messageId: '<evt-42@velo.example>' },
+    ]) {
+      const e = await testTool.rejectionOf(send(wrong));
+      assert.ok(e instanceof EmailInvalidError);
+      testMatch.like(e.params, { field: 'message-id' });
+    }
+  });
 });
