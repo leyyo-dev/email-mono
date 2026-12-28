@@ -1,8 +1,9 @@
 import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailBrevoConfig`, its token in `.configure(...)`. */
-export const EMAIL_BREVO_CONFIG = 'leyyo.email.brevo.EmailBrevoConfig';
+export const EMAIL_BREVO_CONFIG = FQN.of('EmailBrevoConfig');
 
 /** The address of Brevo's API when the options give none. */
 export const EMAIL_BREVO_BASE_URL = 'https://api.brevo.com';

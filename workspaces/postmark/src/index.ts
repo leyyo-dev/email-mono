@@ -1,4 +1,4 @@
-import './guard.ts';
+import './leyyo/guard.ts';
 
 export {
   EMAIL_POSTMARK_BASE_URL,

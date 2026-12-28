@@ -2,5 +2,6 @@
 // lists): their texts are under these FQNs, and they are `literal` stereotypes.
 import { defineLiteral } from '@leyyo/core';
 import { EmailConnectionScopeItems } from './email-connection-scope.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-defineLiteral(EmailConnectionScopeItems, 'leyyo.email.EmailConnectionScope');
+defineLiteral(EmailConnectionScopeItems, FQN.of('EmailConnectionScope'));

@@ -1,8 +1,9 @@
 import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailMailtrapConfig`, its token in `.configure(...)`. */
-export const EMAIL_MAILTRAP_CONFIG = 'leyyo.email.mailtrap.EmailMailtrapConfig';
+export const EMAIL_MAILTRAP_CONFIG = FQN.of('EmailMailtrapConfig');
 
 /** The address of Mailtrap's sending API (its transactional stream) when the options give none. */
 export const EMAIL_MAILTRAP_BASE_URL = 'https://send.api.mailtrap.io';

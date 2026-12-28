@@ -1,4 +1,4 @@
-import './guard.ts';
+import './leyyo/guard.ts';
 
 export { Mail, type MailContent, type MailEnvelope, type MailSubject } from './mail.ts';
 export {

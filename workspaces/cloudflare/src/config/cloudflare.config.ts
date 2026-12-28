@@ -1,8 +1,9 @@
 import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailCloudflareConfig`, its token in `.configure(...)`. */
-export const EMAIL_CLOUDFLARE_CONFIG = 'leyyo.email.cloudflare.EmailCloudflareConfig';
+export const EMAIL_CLOUDFLARE_CONFIG = FQN.of('EmailCloudflareConfig');
 
 /** The address of Cloudflare's API v4 when the options give none. */
 export const EMAIL_CLOUDFLARE_BASE_URL = 'https://api.cloudflare.com/client/v4/';

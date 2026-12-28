@@ -1,4 +1,4 @@
-import './guard.ts';
+import './leyyo/guard.ts';
 
 export {
   EMAIL_SCALEWAY_BASE_URL,

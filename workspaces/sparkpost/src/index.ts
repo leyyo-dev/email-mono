@@ -1,4 +1,4 @@
-import './guard.ts';
+import './leyyo/guard.ts';
 
 export {
   EMAIL_SPARKPOST_BASE_URL,

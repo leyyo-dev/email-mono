@@ -15,8 +15,9 @@ import {
 import { EmailUnavailableError } from './email-unavailable.error.ts';
 import type { EmailBase } from './base.ts';
 import { emails } from './pool.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.email.EmailHost');
+const log = logger.named(FQN.of('EmailHost'));
 /** The watch of the pool (`@leyyo/core`): tells of a late attach and keeps the work it began. */
 const watch = emails.$leyyo.watch;
 

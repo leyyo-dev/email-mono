@@ -1,8 +1,9 @@
 import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailMailgunConfig`, its token in `.configure(...)`. */
-export const EMAIL_MAILGUN_CONFIG = 'leyyo.email.mailgun.EmailMailgunConfig';
+export const EMAIL_MAILGUN_CONFIG = FQN.of('EmailMailgunConfig');
 
 /** The address of Mailgun's API (its US region) when the options give none. */
 export const EMAIL_MAILGUN_BASE_URL = 'https://api.mailgun.net';

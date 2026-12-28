@@ -5,6 +5,7 @@ import type { EmailAttachment, EmailMessage } from '../message.ts';
 import { emails } from '../pool.ts';
 import { sendOutcome } from '../send-outcome.ts';
 import { EmailUncertainSendError } from '../email-uncertain-send.error.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** An attachment as JSON keeps it: text as it is, bytes in base64. */
 export interface StoredAttachment {
@@ -33,7 +34,7 @@ export interface EmailSendData {
  * itself (see `run`); only a pod that dies after the send and before the job is removed sends it
  * again.
  */
-@Fqn('leyyo.email.EmailSendJob')
+@Fqn(FQN)
 @DelayedJob()
 export class EmailSendJob extends BaseDelayedJob<EmailSendData> {
   /** Skips the mail when its records are gone; asks `@leyyo/delayed-entity` only when it has some. */

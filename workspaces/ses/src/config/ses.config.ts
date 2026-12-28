@@ -1,9 +1,10 @@
 import { Config, Field, Sealed, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
 import { awsCredentials, type AwsCredentialsOptions } from '@leyyo/cloud-aws';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailSesConfig`, its token in `.configure(...)`. */
-export const EMAIL_SES_CONFIG = 'leyyo.email.ses.EmailSesConfig';
+export const EMAIL_SES_CONFIG = FQN.of('EmailSesConfig');
 
 /**
  * The options of an Amazon SES connection: the region and the credentials of `@leyyo/cloud-aws`

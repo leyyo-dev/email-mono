@@ -39,6 +39,7 @@ import type {
 } from './message.ts';
 import { emailMetrics, type EmailOutcome } from './metrics.ts';
 import { wireBuilder } from './wire-builder.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** One of the error classes a driver maps the errors of its library to. */
 export type EmailErrorClass =
@@ -50,7 +51,7 @@ export type EmailErrorClass =
   | typeof EmailInvalidError
   | typeof EmailProviderError;
 
-const log = logger.named('leyyo.email.EmailBase');
+const log = logger.named(FQN.of('EmailBase'));
 
 /** The error classes of the package, with the outcome of a send that failed with each. */
 const OUTCOMES: readonly (readonly [EmailErrorClass, EmailOutcome])[] = [

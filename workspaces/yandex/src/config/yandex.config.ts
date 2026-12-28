@@ -1,8 +1,9 @@
 import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailYandexConfig`, its token in `.configure(...)`. */
-export const EMAIL_YANDEX_CONFIG = 'leyyo.email.yandex.EmailYandexConfig';
+export const EMAIL_YANDEX_CONFIG = FQN.of('EmailYandexConfig');
 
 /** The address of Postbox's SES-compatible API when the options give none. */
 export const EMAIL_YANDEX_ENDPOINT = 'https://postbox.cloud.yandex.net';

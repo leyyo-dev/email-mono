@@ -1,9 +1,10 @@
 import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
 import { azureCredentials, type AzureCredentialsOptions } from '@leyyo/cloud-azure';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailAcsConfig`, its token in `.configure(...)`. */
-export const EMAIL_ACS_CONFIG = 'leyyo.email.acs.EmailAcsConfig';
+export const EMAIL_ACS_CONFIG = FQN.of('EmailAcsConfig');
 
 /** The version of the Email API when the options give none: its latest GA. */
 export const EMAIL_ACS_API_VERSION = '2025-09-01';

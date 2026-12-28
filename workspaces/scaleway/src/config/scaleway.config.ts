@@ -1,8 +1,9 @@
 import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailScalewayConfig`, its token in `.configure(...)`. */
-export const EMAIL_SCALEWAY_CONFIG = 'leyyo.email.scaleway.EmailScalewayConfig';
+export const EMAIL_SCALEWAY_CONFIG = FQN.of('EmailScalewayConfig');
 
 /** The address of Scaleway's APIs when the options give none. */
 export const EMAIL_SCALEWAY_BASE_URL = 'https://api.scaleway.com';

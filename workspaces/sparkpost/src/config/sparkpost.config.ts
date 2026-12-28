@@ -1,8 +1,9 @@
 import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailSparkpostConfig`, its token in `.configure(...)`. */
-export const EMAIL_SPARKPOST_CONFIG = 'leyyo.email.sparkpost.EmailSparkpostConfig';
+export const EMAIL_SPARKPOST_CONFIG = FQN.of('EmailSparkpostConfig');
 
 /** The address of SparkPost's API (its US region) when the options give none. */
 export const EMAIL_SPARKPOST_BASE_URL = 'https://api.sparkpost.com';

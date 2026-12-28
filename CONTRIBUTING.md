@@ -17,7 +17,7 @@ a CI runs needs it.
 
 English, JSDoc on every export, `.ts` extensions in relative imports, `import type`, full
 strictness, no `any`, standard TC39 decorators, `@leyyo/core` imported first. FQNs come from each
-package's `src/namespace.ts` (`FQN.of('X')`, prefix `leyyo.email`), made with `leyyo g fqn leyyo.email -w base`.
+package's `src/leyyo/namespace.ts` (`FQN.of('X')`, prefix `leyyo.email`), made with `leyyo g fqn leyyo.email -w base`.
 
 - E-mail senders are data sources (the leyyo `dsr` rule, `prv.6.1`): a driver `Email{Driver}`
   extends `EmailBase`, its setup `EmailSetup` (`.configure(...)`, `.native(...)`, `.optional()`,
@@ -62,7 +62,7 @@ package's `src/namespace.ts` (`FQN.of('X')`, prefix `leyyo.email`), made with `l
 - Error classes: one per kind (`err`), each in its own file, with its `en` text in
   `src/assets/i18n/en.json`; a test checks them. Only `EmailUnavailableError` marks an optional
   connection down; `EmailInvalidError` never reaches the provider and never changes the state.
-- Every package registers itself with `packageGuard` in `src/guard.ts`, the first import of its
+- Every package registers itself with `packageGuard` in `src/leyyo/guard.ts`, the first import of its
   `index.ts`.
 
 ## Tests

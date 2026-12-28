@@ -1,9 +1,10 @@
 import { Config, Field, Sealed, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
 import { azureCredentials, type AzureCredentialsOptions } from '@leyyo/cloud-azure';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailAzureConfig`, its token in `.configure(...)`. */
-export const EMAIL_AZURE_CONFIG = 'leyyo.email.azure.EmailAzureConfig';
+export const EMAIL_AZURE_CONFIG = FQN.of('EmailAzureConfig');
 
 /** The address of Microsoft Graph v1.0 when the options give none (the global cloud). */
 export const EMAIL_AZURE_GRAPH_URL = 'https://graph.microsoft.com/v1.0/';

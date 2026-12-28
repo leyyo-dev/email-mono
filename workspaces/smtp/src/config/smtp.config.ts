@@ -7,9 +7,10 @@ import {
   type TransportInsecure,
 } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailSmtpConfig`, its token in `.configure(...)`. */
-export const EMAIL_SMTP_CONFIG = 'leyyo.email.smtp.EmailSmtpConfig';
+export const EMAIL_SMTP_CONFIG = FQN.of('EmailSmtpConfig');
 
 /**
  * The options of an SMTP connection. The TLS objects (a CA, `rejectUnauthorized`), DKIM and the

@@ -1,8 +1,9 @@
 import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailPostmarkConfig`, its token in `.configure(...)`. */
-export const EMAIL_POSTMARK_CONFIG = 'leyyo.email.postmark.EmailPostmarkConfig';
+export const EMAIL_POSTMARK_CONFIG = FQN.of('EmailPostmarkConfig');
 
 /** The address of Postmark's API when the options give none. */
 export const EMAIL_POSTMARK_BASE_URL = 'https://api.postmarkapp.com';

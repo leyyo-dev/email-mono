@@ -1,8 +1,9 @@
 import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailAlibabaConfig`, its token in `.configure(...)`. */
-export const EMAIL_ALIBABA_CONFIG = 'leyyo.email.alibaba.EmailAlibabaConfig';
+export const EMAIL_ALIBABA_CONFIG = FQN.of('EmailAlibabaConfig');
 
 /** The address of DirectMail's API in China (Hangzhou), when the options give none. */
 export const EMAIL_ALIBABA_BASE_URL = 'https://dm.aliyuncs.com/';

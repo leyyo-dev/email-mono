@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-cloudflare",
-  "version": "0.1.20",
+  "version": "0.1.21",
   "description": "The Cloudflare Email Service driver of the Leyyo e-mail senders: email/sending/send of its REST API with an API token, through HttpClient of @leyyo/http, without the SDK",
   "keywords": [
     "leyyo",
@@ -58,12 +58,12 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.144",
+    "@leyyo/core": "^2.0.317",
     "@leyyo/email": "^0.1.35",
     "@leyyo/http": "^2.0.46"
   },
   "devDependencies": {
-    "@leyyo/core": "^2.0.144",
+    "@leyyo/core": "^2.0.317",
     "@leyyo/email": "*",
     "@leyyo/email-testing": "*",
     "@leyyo/http": "^2.0.46",

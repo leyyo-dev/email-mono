@@ -4,8 +4,9 @@ import type { EmailMessage, EmailRecipient, EmailTemplate } from '../message.ts'
 import { EMAIL_DEFAULT_NAME } from '../base.ts';
 import { emails } from '../pool.ts';
 import { sendOutcome } from '../send-outcome.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
-const log = logger.named('leyyo.email.EmailNotificationChannel');
+const log = logger.named(FQN.of('EmailNotificationChannel'));
 
 /** How `EmailNotificationChannel` sends. */
 export interface EmailNotificationChannelOptions {

@@ -1,8 +1,9 @@
 import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailOracleConfig`, its token in `.configure(...)`. */
-export const EMAIL_ORACLE_CONFIG = 'leyyo.email.oracle.EmailOracleConfig';
+export const EMAIL_ORACLE_CONFIG = FQN.of('EmailOracleConfig');
 
 /**
  * The options of an Oracle Cloud (OCI) Email Delivery connection: the API signing key of an IAM

@@ -1,8 +1,9 @@
 import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailTencentConfig`, its token in `.configure(...)`. */
-export const EMAIL_TENCENT_CONFIG = 'leyyo.email.tencent.EmailTencentConfig';
+export const EMAIL_TENCENT_CONFIG = FQN.of('EmailTencentConfig');
 
 /** The address of Tencent Cloud SES's API (the nearest access point) when the options give none. */
 export const EMAIL_TENCENT_ENDPOINT = 'https://ses.tencentcloudapi.com';

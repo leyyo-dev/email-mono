@@ -1,8 +1,9 @@
 import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailResendConfig`, its token in `.configure(...)`. */
-export const EMAIL_RESEND_CONFIG = 'leyyo.email.resend.EmailResendConfig';
+export const EMAIL_RESEND_CONFIG = FQN.of('EmailResendConfig');
 
 /** The address of Resend's API when the options give none. */
 export const EMAIL_RESEND_BASE_URL = 'https://api.resend.com';

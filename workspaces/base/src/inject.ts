@@ -1,6 +1,7 @@
 import { builtin, connections, registry } from '@leyyo/core';
 import type { EmailBase } from './base.ts';
 import { emails, type EmailBaseClass } from './pool.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** What `@InjectEmail` was given. */
 interface InjectEmailOptions {
@@ -8,9 +9,9 @@ interface InjectEmailOptions {
   readonly name?: string;
 }
 
-const injectEmailDef = builtin('leyyo.email.InjectEmail', () =>
+const injectEmailDef = builtin(FQN.of('InjectEmail'), () =>
   registry.define<InjectEmailOptions, 'accessor'>({
-    fqn: 'leyyo.email.InjectEmail',
+    fqn: FQN.of('InjectEmail'),
     targets: ['accessor'],
     category: 'di',
     tags: ['email'],

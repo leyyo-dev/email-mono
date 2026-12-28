@@ -1,8 +1,9 @@
 import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailMailjetConfig`, its token in `.configure(...)`. */
-export const EMAIL_MAILJET_CONFIG = 'leyyo.email.mailjet.EmailMailjetConfig';
+export const EMAIL_MAILJET_CONFIG = FQN.of('EmailMailjetConfig');
 
 /** The address of Mailjet's API when the options give none. */
 export const EMAIL_MAILJET_BASE_URL = 'https://api.mailjet.com';

@@ -1,7 +1,8 @@
 import { Config, Field } from '@leyyo/core';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailConfig`. */
-export const EMAIL_CONFIG = 'leyyo.email.EmailConfig';
+export const EMAIL_CONFIG = FQN.of('EmailConfig');
 
 /**
  * The settings of every e-mail connection of the process, `EMAIL_*`: operations force the open at

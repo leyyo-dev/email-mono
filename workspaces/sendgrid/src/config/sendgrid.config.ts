@@ -1,8 +1,9 @@
 import { Config, Field, Sealed, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailSendgridConfig`, its token in `.configure(...)`. */
-export const EMAIL_SENDGRID_CONFIG = 'leyyo.email.sendgrid.EmailSendgridConfig';
+export const EMAIL_SENDGRID_CONFIG = FQN.of('EmailSendgridConfig');
 
 /** The address of SendGrid's API when the options give none. */
 export const EMAIL_SENDGRID_BASE_URL = 'https://api.sendgrid.com';

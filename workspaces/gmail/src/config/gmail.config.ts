@@ -1,9 +1,10 @@
 import { Config, Field, Sealed, TransportInsecureConfig } from '@leyyo/core';
 import type { EmailOptions } from '@leyyo/email';
 import { gcpCredentials, type GcpCredentialsOptions } from '@leyyo/cloud-gcp';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The FQN of `EmailGmailConfig`, its token in `.configure(...)`. */
-export const EMAIL_GMAIL_CONFIG = 'leyyo.email.gmail.EmailGmailConfig';
+export const EMAIL_GMAIL_CONFIG = FQN.of('EmailGmailConfig');
 
 /** The address of the Gmail API v1 when the options give none. */
 export const EMAIL_GMAIL_API_URL = 'https://gmail.googleapis.com/gmail/v1/';
