@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-ses",
-  "version": "0.1.22",
+  "version": "0.1.23",
   "description": "The Amazon SES driver of the Leyyo e-mail senders: SendEmail of its API v2 through the AWS SDK",
   "keywords": [
     "leyyo",
@@ -41,7 +41,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "rimraf dist && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.existsSync('src/assets')&&fs.cpSync('src/assets','dist/assets',{recursive:true})\" && leyyo-build manifest",
+    "build": "leyyo build",
     "test": "vitest run",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -58,12 +58,12 @@
   },
   "peerDependencies": {
     "@leyyo/cloud-aws": "^0.1.10",
-    "@leyyo/core": "^2.0.317",
+    "@leyyo/core": "^2.0.321",
     "@leyyo/email": "^0.1.35"
   },
   "devDependencies": {
     "@leyyo/cloud-aws": "^0.1.10",
-    "@leyyo/core": "^2.0.317",
+    "@leyyo/core": "^2.0.321",
     "@leyyo/email": "*",
     "@leyyo/email-testing": "*",
     "@leyyo/test": "^2.0.27"

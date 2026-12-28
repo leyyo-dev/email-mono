@@ -2,7 +2,7 @@ import type { EmailAttachment, EmailMessage, EmailRecipient } from '@leyyo/email
 import type { TemplateData } from '@leyyo/template';
 
 /**
- * A subject taken from the texts of the process (`texts.show` of `@leyyo/common-i18n`): the text
+ * A subject taken from the texts of the process (`i18n.show` of `@leyyo/common-i18n`): the text
  * of `key` under `root` in the language of the call (`callLanguage`), filled with `params`. A text
  * missing in that language shows its key, or the text of a fallback language, and is warned once.
  */

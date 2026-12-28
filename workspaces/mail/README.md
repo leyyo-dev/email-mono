@@ -79,7 +79,7 @@ await mailer.send(new OrderShippedMail(order));
 - `envelope()`: `to`, `cc`, `bcc`, `replyTo`, `from` (the connection's own when missing), the
   `subject`, `headers` and `tags`, in the types of `EmailMessage` of `@leyyo/email`.
 - The subject is a text as it is, or a text key (`{ root, key, params }`) shown in the language
-  of the call by `texts.show` of `@leyyo/common-i18n`: a text missing in that language shows its
+  of the call by `i18n.show` of `@leyyo/common-i18n`: a text missing in that language shows its
   key (or the text of a fallback language) and is warned once.
 - `content()`: the name of the template and its data. The data may hold personal data; nothing of
   it is logged.

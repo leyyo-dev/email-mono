@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { texts } from '@leyyo/common-i18n';
+import { i18n } from '@leyyo/common-i18n';
 import { DeveloperError, packageAssets, provider } from '@leyyo/core';
 import { emails } from '@leyyo/email';
 import { EmailMemory } from '@leyyo/email/testing';
@@ -73,7 +73,7 @@ afterEach(() => {
   provider.$testClear('template');
   provider.$testForgetPending();
   packageAssets.$testReset();
-  texts.$testReset();
+  i18n.$testReset();
   mailer.$testReset();
 });
 
@@ -142,7 +142,7 @@ describe('mailer.send', () => {
 
   test('[email-t295] shows a subject given as a text key in the language of the call, filled with its params', async () => {
     htmlEngine();
-    texts.ota.apply(
+    i18n.ota.apply(
       'en',
       { 'shop.mail': { 'order-shipped': 'Order {{no}} shipped' } },
       { actor: 'test' },

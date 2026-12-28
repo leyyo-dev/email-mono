@@ -1,4 +1,4 @@
-import { texts } from '@leyyo/common-i18n';
+import { i18n } from '@leyyo/common-i18n';
 import { DeveloperError, provider, testResets } from '@leyyo/core';
 import { EMAIL_DEFAULT_NAME, emails, type EmailMessage, type EmailSent } from '@leyyo/email';
 import { TemplateProvider, type TemplateData } from '@leyyo/template';
@@ -125,7 +125,7 @@ class MailerImpl implements Mailer {
 
   /** The text of a subject given as a text key, in the language of the call. */
   private _subject(subject: MailSubject): string {
-    return texts.show(
+    return i18n.show(
       subject.root,
       subject.key,
       subject.params === undefined ? {} : { params: subject.params },

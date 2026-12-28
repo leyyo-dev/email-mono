@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-mail",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Mail classes of the Leyyo platform, like Laravel's Mailables: a class per mail with its recipients, subject, templates of @leyyo/template and attachments, sent through an e-mail connection, queued through @leyyo/queue, or previewed",
   "keywords": [
     "leyyo",
@@ -46,7 +46,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "rimraf dist && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.existsSync('src/assets')&&fs.cpSync('src/assets','dist/assets',{recursive:true})\" && leyyo-build manifest",
+    "build": "leyyo build",
     "test": "vitest run",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -62,11 +62,11 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/common-i18n": "^2.0.59",
-    "@leyyo/core": "^2.0.317",
+    "@leyyo/common-i18n": "^2.0.68",
+    "@leyyo/core": "^2.0.321",
     "@leyyo/email": "^0.1.35",
-    "@leyyo/queue": "^2.0.88",
-    "@leyyo/template": "^2.0.21"
+    "@leyyo/queue": "^2.0.102",
+    "@leyyo/template": "^2.0.24"
   },
   "peerDependenciesMeta": {
     "@leyyo/queue": {
@@ -74,11 +74,11 @@
     }
   },
   "devDependencies": {
-    "@leyyo/common-i18n": "^2.0.59",
-    "@leyyo/core": "^2.0.317",
+    "@leyyo/common-i18n": "^2.0.68",
+    "@leyyo/core": "^2.0.321",
     "@leyyo/email": "^0.1.35",
-    "@leyyo/queue": "^2.0.88",
-    "@leyyo/template": "^2.0.21",
+    "@leyyo/queue": "^2.0.102",
+    "@leyyo/template": "^2.0.24",
     "@leyyo/test": "^2.0.27"
   }
 }

@@ -2,7 +2,7 @@ import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { createServer, type AddressInfo, type Socket } from 'node:net';
 import { connect as connectTls } from 'node:tls';
-import { errorTexts, ServiceUnavailableError, BaseError } from '@leyyo/core';
+import { errorI18n, ServiceUnavailableError, BaseError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   EMAIL_CALL_TIMEOUT_MS,
@@ -91,7 +91,7 @@ describe('errors of the library', () => {
     const json = e.toPublicJSON();
     assert.deepEqual(json.params, { op: 'send' });
     assert.equal(json.message, 'E-mail connection was refused the message by the provider (send)');
-    assert.equal(errorTexts.localize(e), json.message);
+    assert.equal(errorI18n.localize(e), json.message);
   });
 
   test('[email-t317] every error class of the package keeps the connection and the driver out of an answer', () => {
@@ -110,7 +110,7 @@ describe('errors of the library', () => {
       const json = error.toPublicJSON();
       assert.deepEqual(json.params, kept, cls.name);
       assert.ok(!json.message.includes('main') && !json.message.includes('fake'), json.message);
-      assert.equal(errorTexts.localize(error), json.message, cls.name);
+      assert.equal(errorI18n.localize(error), json.message, cls.name);
       assert.equal(error.params['driver'], 'fake', cls.name);
     }
   });
