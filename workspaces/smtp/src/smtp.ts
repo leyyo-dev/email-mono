@@ -82,6 +82,12 @@ const AUTH_REPLIES: ReadonlySet<number> = new Set([530, 534, 535, 538]);
 /** The words of a reply that refuses for a rate or a quota. */
 const LIMIT_WORDS = /rate|quota|too many|throttl|limit exceeded/i;
 
+/**
+ * The enhanced status code at the start of a reply (RFC 3463, RFC 2034): `5.1.1` of
+ * `550 5.1.1 No such user here`, also of the first line of a longer reply (`550-5.1.1 ...`).
+ */
+const ENHANCED_STATUS = /^([245])\d\d[ -](\1\.\d{1,3}\.\d{1,3})(?![\d.])/;
+
 /** A header field name (RFC 5322 3.6.8): printable ASCII without a colon. */
 const HEADER_NAME = /^[!-9;-~]+$/;
 
@@ -285,9 +291,14 @@ export class EmailSmtp extends EmailBase<EmailSmtpTransport, EmailSmtpOptions> {
     if (typeof e !== 'object' || e === null) {
       return undefined;
     }
-    // The server's reply code (`550`), else nodemailer's code (`EENVELOPE`).
-    const { code, responseCode } = e as NodemailerError;
-    return typeof responseCode === 'number' ? String(responseCode) : code;
+    // The server's reply code with its enhanced status (`550 5.1.1`), else nodemailer's code
+    // (`EENVELOPE`). Never the text after them, which may name the recipient.
+    const { code, responseCode, response } = e as NodemailerError;
+    if (typeof responseCode !== 'number') {
+      return code;
+    }
+    const status = ENHANCED_STATUS.exec(response ?? '')?.[2];
+    return status === undefined ? String(responseCode) : `${String(responseCode)} ${status}`;
   }
 
   /** The class of nodemailer's code of an error without an SMTP reply. */

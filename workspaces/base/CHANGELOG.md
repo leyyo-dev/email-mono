@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.41 (2026-12-29)
+
+email: the provider's code ends the message of an error (email-361); docs on @nestjs/mail
+
 ## 0.1.40 (2026-12-29)
 
 docs: what @nestjs/mail has, the request scope of a connection is reserved

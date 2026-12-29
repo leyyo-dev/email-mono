@@ -175,14 +175,40 @@ describe('refusals and failures', () => {
       email.send({ to: 'blocked@mail.example', subject: 'Hi', text: 'Hello' }),
     );
     assert.ok(refused instanceof EmailRejectedError, String(refused));
-    // The reply code of the server is the reason a caller sees (email-22).
-    assert.match(String(refused.params['reason']), /^5\d\d$|^EENVELOPE$/);
+    // The reply code of the server with its enhanced status is the reason a caller sees (email-22).
+    assert.equal(refused.params['reason'], '550 5.1.1');
     const sent = await email.send({
       to: ['blocked@mail.example', 'zofia.wojcik@mail.example'],
       subject: 'Hi',
       text: 'Hello',
     });
     testMatch.same(sent.accepted, ['zofia.wojcik@mail.example']);
+  });
+
+  test('[email-t365] the reason keeps the codes of a reply, never its text, which may name the recipient', async () => {
+    const server = await serverOf();
+    const email = EmailSmtp.configure({
+      host: '127.0.0.1',
+      port: server.port,
+      from: 'noreply@velo.example',
+    }).attach();
+    await email.connect();
+    for (const [text, reason] of [
+      ['5.1.1 <zofia.wojcik@mail.example>: user unknown', '554 5.1.1'],
+      ['zofia.wojcik@mail.example: user unknown', '554'],
+      // No enhanced status: an address of the network, and a class other than the reply's.
+      ['5.1.1.7 is blocked', '554'],
+      ['4.2.2 mailbox full', '554'],
+    ] as const) {
+      server.failNext = { at: 'data', code: 554, text };
+      const e = await testTool.rejectionOf(
+        email.send({ to: 'zofia.wojcik@mail.example', subject: 'Hi', text: 'Hello' }),
+      );
+      assert.ok(e instanceof EmailRejectedError, String(e));
+      assert.equal(e.params['reason'], reason);
+      assert.ok(e.message.endsWith(`: ${reason}`), e.message);
+      assert.doesNotMatch(e.message + JSON.stringify(e.params), /zofia/);
+    }
   });
 
   test('[email-t200] a server that never answers the message fails the send with EmailTimeoutError', async () => {

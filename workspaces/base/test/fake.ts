@@ -23,11 +23,19 @@ export interface FakeClient {
   isClosed: boolean;
 }
 
-/** An error of the fake library: an HTTP status, or a socket code of Node. */
-export type FakeLibraryError = Error & { readonly status?: number; readonly code?: string };
+/** An error of the fake library: an HTTP status, or a socket code of Node; `answer` is the provider's code. */
+export type FakeLibraryError = Error & {
+  readonly status?: number;
+  readonly code?: string;
+  readonly answer?: string;
+};
 
 /** A new error of the fake library (tests may create native errors, never extend them). */
-export function fakeLibraryError(given: { status?: number; code?: string }): FakeLibraryError {
+export function fakeLibraryError(given: {
+  status?: number;
+  code?: string;
+  answer?: string;
+}): FakeLibraryError {
   return Object.assign(new Error('fake'), given);
 }
 
@@ -105,5 +113,9 @@ export class FakeEmail extends EmailBase<FakeClient> {
       return EmailUnavailableError;
     }
     return typeof status === 'number' ? this.classOfStatus(status) : undefined;
+  }
+
+  protected override errorReasonOf(e: unknown): string | undefined {
+    return (e as FakeLibraryError).answer;
   }
 }

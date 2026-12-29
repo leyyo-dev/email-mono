@@ -94,6 +94,25 @@ describe('errors of the library', () => {
     assert.equal(errorI18n.localize(e), json.message);
   });
 
+  test('[email-t363] the code of the provider ends the message of the error, for the service and for a caller', async () => {
+    const email = FakeEmail.create().configure({}).attach();
+    await email.connect();
+    email.native.next = fakeLibraryError({ status: 422, answer: '550 5.1.1' });
+    const e = await testTool.rejectionOf(email.send(MESSAGE));
+    assert.ok(e instanceof EmailRejectedError, String(e));
+    assert.equal(e.params['reason'], '550 5.1.1');
+    assert.equal(
+      e.message,
+      'E-mail connection main was refused the message by the provider (send): 550 5.1.1',
+    );
+    const json = e.toPublicJSON();
+    assert.deepEqual(json.params, { op: 'send', reason: '550 5.1.1' });
+    assert.equal(
+      json.message,
+      'E-mail connection was refused the message by the provider (send): 550 5.1.1',
+    );
+  });
+
   test('[email-t317] every error class of the package keeps the connection and the driver out of an answer', () => {
     const kept = { op: 'send', field: 'subject' };
     const params = { connection: 'main', driver: 'fake', ...kept };

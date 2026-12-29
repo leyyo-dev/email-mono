@@ -51,8 +51,10 @@ class ReceiptService {
 line break adds a `Bcc:` header. Another bug sends a message with no body, which one provider
 refuses, another sends empty, and a third counts against the daily quota.
 
-**In NestJS.** Each SDK checks what it checks; nodemailer encodes headers but leaves empty bodies
-and missing recipients to the server.
+**In NestJS.** `@nestjs/mail` checks the whole message before it sends, whatever the transport, and
+fails with `MailMessageError` naming the field: no recipient, neither `html` nor `text`, an address
+that is none, a line break in a header, a name or a file name. An empty string counts as a body
+there; Leyyo refuses it.
 
 **What Leyyo offers.** `send` checks every message the same way before any driver sees it, and
 fails with `EmailInvalidError` (400) naming the field: a recipient, a subject of one line, a body,
@@ -62,7 +64,7 @@ addresses that are addresses, headers, names and file names without line breaks.
 
 - No header injection through any driver.
 - The same answer for the same mistake, whatever the provider; nothing invalid reaches it or its
-  quota.
+  quota, a mail with an empty body included.
 - Drivers get one checked shape (`WireEmail`) and stay small.
 
 **email-u10** email-t100, email-t95, email-t96
@@ -108,8 +110,11 @@ receipts move to Postmark; a month later a region must send through the company'
 for a compliance audit. Every class that sends mail imports SendGrid's SDK, builds its message
 shape (`personalizations`, `content`) and catches its errors.
 
-**In NestJS.** Each provider is its own SDK and its own module: the move rewrites every call
-site, its message objects and its error handling, and the tests that mocked the old SDK.
+**In NestJS.** `@nestjs/mail` solves the same: the callers send one message through `Mailer`, and
+the module takes one transport (`SmtpTransport`, `ResendTransport`, `PostmarkTransport`,
+`SendGridTransport`, `SesTransport`), without an SDK. A failure is a `MailProviderError` with the
+provider's status and code (`MailSmtpError` on SMTP) and says whether it is `permanent`. Any other
+provider is a `MailTransport` the team writes.
 
 **What Leyyo offers.** The callers inject `EmailBase` and send one `EmailMessage`; the provider is
 one line of the setup, its keys in the environment. Each driver maps the message to its
@@ -130,8 +135,11 @@ class ReceiptService {
 
 **What it brings.**
 
-- No call site, message object or `catch` changes: a quota is `EmailQuotaError`, a refused
-  recipient `EmailRejectedError`, whatever the provider.
+- No call site or message object changes; at parity with NestJS for the five transports it has. The
+  drivers here cover more providers.
+- No `catch` changes: a quota is `EmailQuotaError`, a refused recipient `EmailRejectedError`,
+  whatever the provider. In NestJS the class says HTTP provider or SMTP, and the code that needs the
+  kind of failure reads the status and the provider's own `providerCode`.
 - The health check, the metrics (`email_sent_total{connection, outcome}`) and the dashboards stay
   the same; only the driver behind the connection changed.
 - Every driver passes the same `emailSuite`, so the new provider behaves as the old one did
@@ -148,8 +156,9 @@ class ReceiptService {
 and its SparkPost account were created in their EU regions. Those live only behind the EU address
 of the API; the US address answers that the domain does not exist.
 
-**In NestJS.** Each SDK has its own switch (a `url` for Mailgun's client, an `endpoint` for
-SparkPost's), set by hand where the client is built.
+**In NestJS.** The Resend, Postmark and SendGrid transports of `@nestjs/mail` take a `baseUrl`, and
+`SesTransport` a `region` or an `endpoint`; the application gives the address and reads it from its
+own config. There is no transport for Mailgun or SparkPost, so theirs is written by the team.
 
 **What Leyyo offers.** The same `baseUrl` option in every HTTP driver, from the environment, and
 the address of each region exported by the package:
@@ -161,7 +170,8 @@ EmailMailgun.configure({ apiKey, domain: 'mg.velo.example', baseUrl: EMAIL_MAILG
 
 **What it brings.**
 
-- The region is configuration, not code: one image for every environment.
+- The region is configuration, not code: one image for every environment, with no line that reads
+  the variable. A base address as an option is at parity.
 - A domain asked of the wrong region fails as `EmailAuthenticationError` (a setup problem) at the
   first send, not as a refused message.
 
@@ -174,8 +184,9 @@ template editor; the service only names the template and passes the customer's n
 amount. Every provider calls it differently (`template_id`, `TemplateAlias`, `t:variables`), some
 number their templates, and a few have no stored templates at all.
 
-**In NestJS.** Each SDK takes its own template fields; moving providers rewrites them, and a
-message with both a template and a body is sent as the provider happens to treat it.
+**In NestJS.** `@nestjs/mail` renders templates itself, from files of the application, and sends
+the result as the body; its message has no field for a template stored at the provider. Using one
+means a transport of the team's own, with the provider's template fields.
 
 **What Leyyo offers.** One optional `template: { id, data }` on `EmailMessage`, mapped by every
 driver that has stored templates and refused before the call by the ones that have none:
@@ -226,7 +237,10 @@ delivered, so sending again is the caller's choice (a queue).
 **Situation.** A deploy carries a revoked Postmark token, or a SendGrid key without the
 `mail.send` scope. Nothing fails until the first customer pays, and then every receipt fails.
 
-**In NestJS.** The SDK client is built without a call; the first send finds the problem.
+**In NestJS.** The transports of `@nestjs/mail` check their options when they are built (a missing
+key, a region SES cannot have), without a call. `SmtpTransport.verify()` connects and logs in, when
+the application calls it in a health check or at start. The HTTP transports have no such call, so
+the first send finds a revoked Postmark token or a SendGrid key without its scope.
 
 **What Leyyo offers.** A driver checks its key at connect when every key that can send may read
 something (Postmark's server, SendGrid's scopes, Brevo's account, an SMTP login). A connection
@@ -239,7 +253,8 @@ is a `DeveloperError` before any call.
 
 **What it brings.**
 
-- With eager connections, a bad key fails the deploy's readiness, not a customer's payment.
+- With eager connections, a bad key fails the deploy's readiness, not a customer's payment. It is
+  ahead for the HTTP providers; on SMTP `verify()` finds the same, once somebody calls it.
 - An unreachable provider stops the connect as `EmailUnavailableError`; an optional connection
   starts down and recovers.
 
@@ -255,8 +270,10 @@ is a `DeveloperError` before any call.
 bounced last month and sits on the provider's suppression list. The provider takes the message
 and quietly drops one recipient.
 
-**In NestJS.** Each SDK reports it in its own field, or not at all; the caller usually checks only
-that no exception came.
+**In NestJS.** The result of `@nestjs/mail` has an `accepted` list too, but the HTTP transports fill
+it with every recipient of the message and never read what the provider answered about each one. On
+SMTP one refused recipient fails the whole mail for everybody (`MailRecipientsRejectedError`,
+thrown before the data is sent), so a retry never sends it twice.
 
 **What Leyyo offers.** `send` answers the provider's id and `accepted`, the addresses the provider
 took. A recipient the provider refuses, bounced or suppressed, is left out of `accepted`; a message
@@ -277,8 +294,10 @@ no recipient accepted fails with `EmailRejectedError` (422).
 only a short list of headers. The provider refuses the whole message, or worse, drops the parts it
 does not know and sends the rest.
 
-**In NestJS.** The SDK sends what it is given; the provider's answer, or the missing copy,
-tells the developer later.
+**In NestJS.** `@nestjs/mail` refuses little for a provider: a message without `to` on Resend and
+SendGrid (`MailMessageError`). It builds the body of its four HTTP providers from every field of the
+message, so no recipient, header or file is dropped, and leaves their limits (the 50 recipients and 10 MB of
+Postmark, for example) to the provider's answer. The clouds' APIs of this case have no transport.
 
 **What Leyyo offers.** Each driver refuses what its API cannot take (too many recipients, too many
 bytes of files, a header outside the provider's list, a reply-to Postbox has no field for) with
@@ -300,8 +319,10 @@ or Google Workspace domain, with the SPF, DKIM and DMARC it already has, not fro
 Both need a token: Entra ID for Microsoft Graph, a service account with domain-wide delegation for
 Gmail, one token per sending mailbox.
 
-**In NestJS.** The Graph or Gmail SDK, plus MSAL or `google-auth-library`, and token caching
-written by hand.
+**In NestJS.** `SmtpTransport` of `@nestjs/mail` logs in to Gmail and Microsoft 365 with XOAUTH2;
+`accessToken` may be a function, so getting the token (MSAL, `google-auth-library`) and caching it
+stay the team's code, for the one mailbox of `user`. It has no transport for the Graph or the Gmail
+API.
 
 **What Leyyo offers.** `@leyyo/email-azure` sends through Graph and `@leyyo/email-gmail` through
 the Gmail API; their tokens come from `@leyyo/cloud-azure` and `@leyyo/cloud-gcp` (a secret, a
@@ -324,7 +345,10 @@ mailbox of the message's `from`, so one app serves every mailbox its access poli
 its `Authorization` header with their own HMAC schemes. Their SDKs bring their own HTTP stacks,
 retries and error shapes, and none of the platform's timeouts, logs or mocks.
 
-**In NestJS.** The vendor SDK of each, with its retries on by default.
+**In NestJS.** `SesTransport` of `@nestjs/mail` signs its requests itself (Signature Version 4),
+without the AWS SDK. For Tencent Cloud, Alibaba Cloud and Azure there is no transport: the team
+writes a `MailTransport` with the vendor's SDK or a signature of its own. `Mailer` tries a failed
+send again by default (3 attempts), whatever the transport.
 
 **What Leyyo offers.** The drivers send through `HttpClient` with a signer of
 `@leyyo/http-signers` (TC3, ACS3, Azure's HMAC); the tests hold a fixed signature that equals the
@@ -370,8 +394,11 @@ but most of its pods (workers, jobs, the admin API) never send a mail. Each pod 
 nodemailer and the AWS SDK at start and opens both connections, and a pod whose SES role is wrong
 fails to start although it never sends.
 
-**In NestJS.** The mailer module and the SDK clients are built when the module is imported, at
-start; making them lazy means a provider factory written by hand for each.
+**In NestJS.** `MailModule` of `@nestjs/mail` and its transport are built at start, but the package
+has no third-party dependency to load, and a transport connects on its first send, so a pod that
+never sends makes no connection there either. `forRoot` checks the options of the transport and the
+module's `from` at start; nothing connects at start unless the application calls
+`SmtpTransport.verify()` itself, and the HTTP transports have no such call.
 
 **What Leyyo offers.** A connection opens on its first `send` (or `ping`), and its driver loads its
 library or SDK only then; concurrent first sends share one open. The start still reads the config
@@ -413,9 +440,11 @@ record hook of the order sends an `OrderShipped` notification of `@leyyo/entity`
 outbox, so it goes only when the write commits; something has to turn each delivery for the mail
 channel into a mail, through the provider the service already sends with.
 
-**In NestJS.** Notifications are a module of their own or a third-party library with its own
-mailer; the service wires its mail provider into it by hand, and a mail lost between the commit
-and the send is not seen.
+**In NestJS.** `@nestjs/mail` has mail classes with a `render()` of their own, and `@nestjs/outbox`
+hands a message written with the record to a handler after the commit, so a handler that calls
+`mailer.send(OrderShippedMail, { to, data, idempotencyKey })` sends the mail, and a failed one is
+tried again. Neither package has a notification that goes to several channels: choosing the
+channels of a recipient, rendering each and sending the in-app one is the service's code.
 
 **What Leyyo offers.** `EmailNotificationChannel` of `@leyyo/email/notification` is the `mail`
 channel of `notifier`: `notifier.use(new EmailNotificationChannel())`. The notification renders

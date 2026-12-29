@@ -204,6 +204,11 @@ not be opened that day, so its host and ports come from the search results that 
 A rate or a quota is told by the words of the reply (`rate`, `quota`, `too many`, `throttl`,
 `limit exceeded`), since servers use 421, 450, 451 and 550 for it alike.
 
+The `reason` of the error is the reply code with the enhanced status when the server gives one (RFC
+3463: `550 5.1.1` is a mailbox that does not exist, `552 5.2.2` a full one), or nodemailer's code
+(`EENVELOPE`) without a reply. The text of the reply is never in it, since servers often repeat the
+recipient's address there; it is in the log only, as the cause of the error (email-t365).
+
 ## Tests
 
 The tests run `emailSuite` and the driver's own checks against an in-process server of

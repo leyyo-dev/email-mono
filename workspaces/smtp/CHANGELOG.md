@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.26 (2026-12-29)
+
+email: the provider's code ends the message of an error (email-361); docs on @nestjs/mail
+
 ## 0.1.25 (2026-12-28)
 
 i18n of common-i18n names the texts (i18n-150); leyyo build and leyyo extract in place of the build chain and leyyo gen (cli-1087)

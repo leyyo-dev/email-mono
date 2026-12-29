@@ -368,6 +368,13 @@ accounts/{accountId}/email/sending/send` of the API v4 with the API token as a b
     with no static import of `@leyyo/email` anywhere) has no bootstrap hook in that start, so
     nothing watches. Known limit, kept on purpose: a connection attached while the application runs
     gets no decorated classes.
+33. **The code of the provider ends the message, its text does not** (2026-12-29, email-361): a
+    list of failed work keeps little of an error (its class, at most its message), so `mapError`
+    puts the `reason` at the end of the message; for SMTP it is the reply code and the enhanced
+    status of RFC 3463 (`550 5.1.1`). The text of the reply (`No such user here`) is not kept: it
+    is free text of another server that often names the recipient, also without an `@`, so masking
+    cannot be relied on, and the enhanced status says the same without personal data. The text
+    stays in the log, in the cause of the error.
 
 ## Drivers
 

@@ -363,8 +363,11 @@ sender, a setup problem), `EmailQuotaError` (429: a rate or a quota of the provi
 `EmailProviderError` (502: anything else); the library's error is the cause. Every mapped error
 carries the connection's name (`connection`, `main` by default), its driver (`driver`: `ses`,
 `smtp`) and the operation (`op`); when the
-provider gives a code, it is the `reason` (`MessageRejected` of SES, `406` of Postmark, the reply
-`550` of an SMTP server), never a message or an address.
+provider gives a code, it is the `reason` and the end of the message (`MessageRejected` of SES,
+`406` of Postmark, the reply code and enhanced status `550 5.1.1` of an SMTP server), never the
+provider's text or an address. So a list of failed work that keeps the message of an error says why
+a mail was refused: the `lastError` of a parked `EmailSendJob` (email-t364). The failed list of a
+queue (`listFailed` of `@leyyo/queue`) keeps the name of the class only.
 
 ## Writing a driver
 

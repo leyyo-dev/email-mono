@@ -106,6 +106,21 @@ describe('scheduled mail', () => {
     assert.equal((await delayedJobs.find(refused.id))?.parkedAt, undefined);
   });
 
+  test('[email-t364] a refused mail is parked with the code of the provider in its last error', async () => {
+    const fake = FakeEmail.create('fake').configure({ from: 'noreply@velo.example' }).attach();
+    await fake.connect();
+    fake.native.next = fakeLibraryError({ status: 422, answer: '550 5.1.1' });
+    const refused = await emailSchedule.send(
+      'fake',
+      { to: 'ada@velo.example', subject: 's', text: 't' },
+      { delayMs: 0 },
+    );
+    assert.equal((await delayedJobs.runDue(later(1000))).parked, 1);
+    const lastError = (await delayedJobs.find(refused.id))?.lastError;
+    assert.match(lastError?.message ?? '', /: 550 5\.1\.1$/);
+    assert.doesNotMatch(JSON.stringify(lastError), /ada@/);
+  });
+
   test('[email-t333] a mail with its own Message-ID that may have gone is tried again under the same one', async () => {
     await emailSchedule.send(
       'main',

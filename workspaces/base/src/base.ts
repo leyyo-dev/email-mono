@@ -528,13 +528,12 @@ export abstract class EmailBase<
     const cls = this.errorClassOf(e);
     if (cls !== undefined) {
       // The class takes none of the library error's params (its URL, its status): only these.
+      const params = { connection: this.name, driver: this.tech, op };
       const reason = this.errorReasonOf(e);
-      return cls.from(e, {
-        connection: this.name,
-        driver: this.tech,
-        op,
-        ...(reason === undefined ? {} : { reason }),
-      });
+      // The code stands in the message too: a list of failed work may keep nothing else.
+      return reason === undefined
+        ? cls.from(e, params)
+        : cls.from(e, `${cls.defMessage ?? cls.name}: {{reason}}`, { ...params, reason });
     }
     return e instanceof BaseError
       ? e
@@ -791,9 +790,9 @@ export abstract class EmailBase<
   protected abstract errorClassOf(e: unknown): EmailErrorClass | undefined;
 
   /**
-   * The provider's code of a library error (`MessageRejected`, `406`, `550`), the `reason` of the
-   * mapped class, which a caller sees; never a message, an address or a text of the mail. None by
-   * default.
+   * The provider's code of a library error (`MessageRejected`, `406`, `550 5.1.1`), the `reason` of
+   * the mapped class and the end of its message, which a caller sees and lists of failed work keep;
+   * never a text of the provider, an address or a text of the mail. None by default.
    */
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the default reads nothing; drivers override it
   protected errorReasonOf(_e: unknown): string | undefined {
