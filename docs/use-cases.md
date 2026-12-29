@@ -12,8 +12,11 @@ alerts to the operations team through the company's SMTP relay. Each SDK has its
 own message shape and its own errors; none of them shows up in health checks or metrics, and
 switching a provider means rewriting every call.
 
-**In NestJS.** `@nestjs-modules/mailer` wraps nodemailer for SMTP (and providers that speak it);
-the HTTP providers are used through their SDKs, each injected by hand with its own module.
+**In NestJS.** `@nestjs/mail` sends through one `Mailer` with one message shape: it has an SMTP
+client of its own and HTTP transports for Resend, Postmark, SendGrid and Amazon SES; another
+provider is a `MailTransport` class of the team's. `MailModule.forRoot` takes one `transport`, so
+it has no named connections: a service that sends through three providers at once builds the
+second and the third itself.
 
 **What Leyyo offers.** `@leyyo/email` and its drivers, set up and injected like every Leyyo data
 source, with one message shape for all of them:
@@ -73,8 +76,9 @@ addresses that are addresses, headers, names and file names without line breaks.
 **Situation.** A test of the rental flow must check that the customer got the receipt, without
 an account at the provider, a network, or a mail catcher container.
 
-**In NestJS.** The mailer service is mocked with `jest.fn()` in every test, or the tests run
-against MailHog or Mailpit in Docker.
+**In NestJS.** `InMemoryMailTransport` of `@nestjs/mail` replaces the transport in a test
+(`overrideProvider(MailTransport)`): it keeps every mail, has `assertSent` and `assertNotSent`,
+and `failNext(error)` fails the next send.
 
 **What Leyyo offers.** `EmailMemory` of `@leyyo/email/testing`: attached in place of the real
 connection, it keeps every message it was asked to send, checked and normalized like a driver
@@ -198,8 +202,10 @@ await email.send({ to, template: { id: 'receipt', data: { name: 'Zofia', total: 
 request that sends the receipt hangs until the load balancer cuts it, and the customer pays twice
 because the page never answered.
 
-**In NestJS.** nodemailer and each SDK have their own timeouts, some off by default; nothing ties
-them to the request.
+**In NestJS.** The transports of `@nestjs/mail` have time limits by default: 30 s per request on
+the HTTP providers; on SMTP 30 s to connect, a minute per command and 5 minutes for the data. A
+send takes the caller's `AbortSignal`. It also retries by default (3 attempts), which Leyyo's
+base leaves to the caller.
 
 **What Leyyo offers.** `callTimeoutMs` (a minute by default, `0` turns it off) on every
 connection: the base fails the send with `EmailTimeoutError` (504) and aborts the driver's

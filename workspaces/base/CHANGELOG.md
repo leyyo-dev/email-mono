@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.40 (2026-12-29)
+
+docs: what @nestjs/mail has, the request scope of a connection is reserved
+
 ## 0.1.39 (2026-12-28)
 
 i18n of common-i18n names the texts (i18n-150); leyyo build and leyyo extract in place of the build chain and leyyo gen (cli-1087)

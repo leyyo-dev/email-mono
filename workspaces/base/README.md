@@ -316,7 +316,8 @@ says how long the client lives: `process` (the default) opens it once (at bootst
 connection is eager, else on its first send) and shares it with every send until shutdown, so
 `native` is one object for the process. `request` is for runtimes that forbid reusing a socket
 across requests (Cloudflare Workers): one client per request, so `native` belongs to the request
-that reads it and is never kept in a field or across requests. `connection.connectionScope` tells
+that reads it and is never kept in a field or across requests. `request` is only reserved today:
+every driver refuses it (below). `connection.connectionScope` tells
 the scope, once the config is loaded for a connection that reads its config.
 
 - It is given in code only (`.configure({ connectionScope })`): no driver config reads it, since it
