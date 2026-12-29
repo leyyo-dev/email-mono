@@ -18,6 +18,8 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+_Common interfaces and providers for sending email._
+
 # @leyyo/email-mono
 
 E-mail senders of the Leyyo platform for Node.js: SMTP and the HTTP APIs of e-mail providers, as named connections in the DI layer
