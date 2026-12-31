@@ -119,7 +119,12 @@ A malformed one (no brackets, a space, a line break, more than one `@`) is refus
 `oracle` (and the memory connection of `@leyyo/email/testing`). The others send through APIs
 that make their own `Message-ID`, and refuse a message with one (`field: 'message-id'`) before the
 call, rather than sending it without (email-t290, email-t291). A driver says yes with
-`protected override readonly canSetMessageId = true`.
+`override readonly canSetMessageId = true`. `canSetMessageId` is public, so an application that sends
+over whatever driver is attached asks first (email-t366):
+
+```ts
+await email.send({ ...message, ...(email.canSetMessageId ? { idempotencyKey: job.id } : {}) });
+```
 
 ```ts
 await email.send({

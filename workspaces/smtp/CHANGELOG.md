@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.27 (2027-01-01)
+
+email: canSetMessageId is public, so an application asks any driver before it gives a Message-ID or an idempotencyKey (email-t366)
+
 ## 0.1.26 (2026-12-29)
 
 email: the provider's code ends the message of an error (email-361); docs on @nestjs/mail

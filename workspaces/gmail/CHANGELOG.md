@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.26 (2027-01-01)
+
+email: canSetMessageId is public, so an application asks any driver before it gives a Message-ID or an idempotencyKey (email-t366)
+
 ## 0.1.25 (2026-12-28)
 
 i18n of common-i18n names the texts (i18n-150); leyyo build and leyyo extract in place of the build chain and leyyo gen (cli-1087)

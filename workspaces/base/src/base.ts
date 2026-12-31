@@ -386,10 +386,11 @@ export abstract class EmailBase<
 
   /**
    * Whether the driver sends the `Message-ID` of a message (`EmailMessage.messageId`); a message
-   * with one is refused before the call when it does not. Drivers that write the message
-   * themselves (`smtp`, `gmail`, `oracle`) say yes.
+   * with one, or with an `idempotencyKey`, is refused before the call when it does not. Drivers
+   * that write the message themselves (`smtp`, `gmail`, `oracle`) say yes. An application that
+   * sends over any attached driver asks here before it gives a message one of them.
    */
-  protected readonly canSetMessageId: boolean = false;
+  readonly canSetMessageId: boolean = false;
 
   /** Whether the connection is open. */
   get isConnected(): boolean {

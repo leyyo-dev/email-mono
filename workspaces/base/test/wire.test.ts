@@ -2,7 +2,7 @@ import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { logger } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { EmailInvalidError, emails, type EmailMessage } from '@leyyo/email';
+import { EmailInvalidError, emails, type EmailBase, type EmailMessage } from '@leyyo/email';
 import { EmailMemory } from '@leyyo/email/testing';
 import { veloPeople } from '@leyyo/test-velo';
 
@@ -281,6 +281,17 @@ describe('invalid messages', () => {
     assert.ok(e instanceof EmailInvalidError);
     testMatch.like(e.params, { connection: 'own-id', field: 'message-id', op: 'send' });
     testMatch.same(own.sent, []);
+  });
+
+  test('[email-t366] an application reads from outside whether a driver takes a Message-ID or an idempotencyKey', async () => {
+    const email: EmailBase = await memory();
+    assert.equal(email.canSetMessageId, true);
+    const own: EmailBase = await memory('own-id');
+    Object.defineProperty(own, 'canSetMessageId', { get: () => false });
+    const message = { to: 'ada@mail.example', subject: 'Hi', text: 'Hi' };
+    const e = await testTool.rejectionOf(own.send({ ...message, idempotencyKey: 'job-1' }));
+    testMatch.like((e as EmailInvalidError).params, { field: 'message-id' });
+    await own.send({ ...message, ...(own.canSetMessageId ? { idempotencyKey: 'job-1' } : {}) });
   });
 
   test('[email-t358] a message with HTML only gets a text part written from it; text: false sends the HTML alone (nvl-1043)', async () => {

@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/email-gmail",
-  "version": "0.1.25",
+  "version": "0.1.26",
   "description": "The Google Workspace driver of the Leyyo e-mail senders: messages.send of the Gmail API with a service account and domain-wide delegation, through HttpClient of @leyyo/http, without the Google SDK",
   "keywords": [
     "leyyo",

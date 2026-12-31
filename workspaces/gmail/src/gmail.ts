@@ -201,7 +201,7 @@ export class EmailGmail extends EmailBase<HttpClient, EmailGmailOptions> {
   }
 
   /** It writes the message itself, so it sends the message's own `Message-ID`. */
-  protected override readonly canSetMessageId: boolean = true;
+  override readonly canSetMessageId: boolean = true;
 
   protected errorClassOf(e: unknown): EmailErrorClass | undefined {
     // The signal of the send ran out, or the client's own limit.

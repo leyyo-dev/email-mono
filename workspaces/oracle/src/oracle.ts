@@ -187,7 +187,7 @@ export class EmailOracle extends EmailBase<EmailDPClient, EmailOracleOptions> {
   }
 
   /** It writes the message itself, so it sends the message's own `Message-ID`. */
-  protected override readonly canSetMessageId: boolean = true;
+  override readonly canSetMessageId: boolean = true;
 
   protected errorClassOf(e: unknown): EmailErrorClass | undefined {
     if (typeof e !== 'object' || e === null) {

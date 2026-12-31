@@ -134,7 +134,7 @@ export class EmailMemory extends EmailBase<EmailMemoryMessage[]> {
     return Promise.resolve({ messageId, accepted: wire.recipients });
   }
 
-  protected override readonly canSetMessageId: boolean = true;
+  override readonly canSetMessageId: boolean = true;
 
   protected errorClassOf(): EmailErrorClass | undefined {
     return undefined;
